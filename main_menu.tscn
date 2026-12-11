@@ -75,6 +75,13 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Join Game"
 
+[node name="Updates" type="Button" parent="Panel/Menu"]
+visible = false
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Check for updates"
+
 [node name="Status" type="Label" parent="Panel/Menu"]
 visible = false
 layout_mode = 2
