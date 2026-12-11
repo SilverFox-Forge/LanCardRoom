@@ -1,0 +1,8 @@
+# Godot 4 editor and import cache
+.godot/
+
+# Local builds and signing material
+/builds/
+/export_credentials.cfg
+*.keystore
+*.jks
