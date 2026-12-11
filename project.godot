@@ -1,0 +1,28 @@
+config_version=5
+
+[application]
+
+config/name="LAN Card Room"
+config/icon="res://games/old_maid/art/clover_back.png"
+run/main_scene="res://main_menu.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[autoload]
+
+LanLobby="*res://network/lan_lobby.gd"
+
+[display]
+
+window/size/viewport_width=620
+window/size/viewport_height=540
+window/size/mode=3
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=1
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.055, 0.13, 0.105, 1)

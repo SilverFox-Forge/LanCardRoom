@@ -1,0 +1,156 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://games/old_maid/local_table.gd" id="1"]
+
+[ext_resource type="Texture2D" path="res://games/old_maid/art/garden_board.png" id="2"]
+
+[ext_resource type="Script" path="res://games/old_maid/card_fan.gd" id="3"]
+
+[node name="LocalTable" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="GardenBoard" type="NinePatchRect" parent="."]
+texture = ExtResource("2")
+patch_margin_left = 62
+patch_margin_top = 62
+patch_margin_right = 62
+patch_margin_bottom = 62
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Inset" type="MarginContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 58
+theme_override_constants/margin_top = 46
+theme_override_constants/margin_right = 58
+theme_override_constants/margin_bottom = 46
+
+[node name="Table" type="VBoxContainer" parent="Inset"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Header" type="HBoxContainer" parent="Inset/Table"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Inset/Table/Header"]
+theme_override_colors/font_outline_color = Color(0.06, 0.20, 0.21, 1)
+theme_override_constants/outline_size = 10
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.98, 0.93, 0.79, 1)
+theme_override_font_sizes/font_size = 37
+text = "Old Maid"
+
+[node name="Menu" type="Button" parent="Inset/Table/Header"]
+custom_minimum_size = Vector2(124, 48)
+layout_mode = 2
+text = "Main Menu"
+
+[node name="Setup" type="HBoxContainer" parent="Inset/Table"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="Inset/Table/Setup"]
+layout_mode = 2
+text = "Players"
+
+[node name="PlayerCount" type="OptionButton" parent="Inset/Table/Setup"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 48)
+layout_mode = 2
+
+[node name="ActionSpace" type="Control" parent="Inset/Table"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+[node name="Action" type="Button" parent="Inset/Table"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+
+[node name="Summary" type="Control" parent="."]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Prompt" type="Label" parent="."]
+unique_name_in_owner = true
+anchor_left = 0.16
+anchor_right = 0.84
+anchor_top = 0.27
+anchor_bottom = 0.27
+offset_top = -18
+offset_bottom = 26
+mouse_filter = 2
+theme_override_font_sizes/font_size = 27
+theme_override_colors/font_outline_color = Color(0.07, 0.24, 0.15, 1)
+theme_override_constants/outline_size = 8
+theme_override_colors/font_shadow_color = Color(0.17, 0.02, 0.13, 1)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+autowrap_mode = 2
+horizontal_alignment = 1
+
+[node name="DiscardPile" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+anchor_left = 0.45
+anchor_right = 0.45
+anchor_top = 0.49
+anchor_bottom = 0.49
+offset_left = -93.0
+offset_top = -45.0
+offset_right = 93.0
+offset_bottom = 77.0
+mouse_filter = 2
+
+[node name="PairCards" type="HBoxContainer" parent="DiscardPile"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 1
+mouse_filter = 2
+
+[node name="PairCount" type="Label" parent="DiscardPile"]
+theme_override_colors/font_outline_color = Color(0.07, 0.24, 0.15, 1)
+theme_override_constants/outline_size = 6
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+
+[node name="DrawSlots" type="HFlowContainer" parent="."]
+unique_name_in_owner = true
+anchor_left = 0.12
+anchor_right = 0.88
+anchor_top = 0.52
+anchor_bottom = 0.52
+alignment = 1
+mouse_filter = 2
+theme_override_constants/h_separation = 9
+theme_override_constants/v_separation = 8
+
+[node name="Hand" type="Container" parent="."]
+unique_name_in_owner = true
+anchor_left = 0.17
+anchor_right = 0.90
+anchor_top = 0.84
+anchor_bottom = 0.84
+offset_top = -68
+offset_bottom = 68
+mouse_filter = 2
+script = ExtResource("3")
+[connection signal="pressed" from="Inset/Table/Header/Menu" to="." method="_open_main_menu"]
+[connection signal="pressed" from="Inset/Table/Action" to="." method="_on_action_pressed"]
