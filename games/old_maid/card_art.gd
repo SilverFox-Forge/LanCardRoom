@@ -3,7 +3,19 @@ extends RefCounted
 
 const Round = preload("res://games/old_maid/old_maid_round.gd")
 const Style = preload("res://ui/style.gd")
-const CARD_BACK = preload("res://games/old_maid/art/clover_back.png")
+const SaveData = preload("res://ui/save_data.gd")
+## Card back designs. Back 1 is free; one more unlocks every STARS_PER_BACK stars.
+const BACKS := [
+	"res://games/old_maid/art/clover_back.png",
+	"res://games/old_maid/art/back_2.png",
+	"res://games/old_maid/art/back_3.png",
+	"res://games/old_maid/art/back_4.png",
+	"res://games/old_maid/art/back_5.png",
+	"res://games/old_maid/art/back_6.png",
+]
+const BACK_NAMES := ["Clover", "Acorn", "Blossom", "Toadstool", "Moonlight", "Crown"]
+const STARS_PER_BACK := 10
+static var _back_textures := {}
 const RANKS := ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
 const RANK_NAMES := ["Aces", "2s", "3s", "4s", "5s", "6s", "7s", "8s", "9s", "10s", "Jacks", "Queens", "Kings"]
 const SUITS := ["♣", "♦", "♥", "♠"]
@@ -32,18 +44,44 @@ static func face(card: int, dimensions: Vector2) -> Label:
 	return item
 
 
-static func back(dimensions: Vector2) -> Control:
+static func back(dimensions: Vector2, design := -1) -> Control:
 	var holder := Control.new()
 	holder.custom_minimum_size = dimensions
 	holder.size = dimensions
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_back_art(holder)
+	add_back_art(holder, design)
 	return holder
 
 
-static func add_back_art(parent: Control) -> TextureRect:
+## Backs whose art is in this build.
+static func back_count() -> int:
+	var count := 0
+	for path: String in BACKS:
+		if not ResourceLoader.exists(path):
+			break
+		count += 1
+	return count
+
+
+static func unlocked_backs() -> int:
+	return clampi(1 + floori(SaveData.total_stars() / float(STARS_PER_BACK)), 1, back_count())
+
+
+## The player's chosen back (prefs/card_back), limited to unlocked ones.
+static func chosen_back() -> int:
+	return clampi(int(SaveData.value("prefs", "card_back", 0)), 0, unlocked_backs() - 1)
+
+
+static func back_texture(design := -1) -> Texture2D:
+	var index := chosen_back() if design < 0 else clampi(design, 0, back_count() - 1)
+	if not _back_textures.has(index):
+		_back_textures[index] = load(BACKS[index])
+	return _back_textures[index]
+
+
+static func add_back_art(parent: Control, design := -1) -> TextureRect:
 	var art := TextureRect.new()
-	art.texture = CARD_BACK
+	art.texture = back_texture(design)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -60,7 +98,16 @@ static func rank_name(card: int) -> String:
 	return "Jokers" if card == Round.JOKER else RANK_NAMES[card % 13]
 
 
-## Rank order with the Joker last, so a hand reads left to right.
+## Rank order, but the Joker keeps its place, so sorting never shows where it is.
+static func sorted_keep_joker(hand: Array) -> Array:
+	var spot := hand.find(Round.JOKER)
+	var cards := sorted(hand.filter(func(card: int) -> bool: return card != Round.JOKER))
+	if spot >= 0:
+		cards.insert(spot, Round.JOKER)
+	return cards
+
+
+## Rank order with the Joker last.
 static func sorted(hand: Array) -> Array:
 	var cards := hand.duplicate()
 	cards.sort_custom(func(a: int, b: int) -> bool:

@@ -4,12 +4,16 @@ extends Control
 signal level_chosen(level: int)
 signal quick_play(bots: int)
 signal back_pressed
+signal daily_chosen
 
 const Levels = preload("res://games/old_maid/levels.gd")
 const Solo = preload("res://games/old_maid/solo_round.gd")
 const SaveData = preload("res://ui/save_data.gd")
 const Style = preload("res://ui/style.gd")
+const Bots = preload("res://games/old_maid/bots.gd")
 const Scoreboard = preload("res://network/scoreboard.gd")
+const Daily = preload("res://games/old_maid/daily.gd")
+const CardArt = preload("res://games/old_maid/card_art.gd")
 const STEP := 132.0
 const NODE := 74.0
 const LOCKED := Color("#4b5a68")
@@ -21,6 +25,8 @@ var _speed: Button
 var _bots := 3
 var _bots_label: Label
 var _card := ColorRect.new()
+var _daily: Button
+var _gift: Label
 
 
 func _ready() -> void:
@@ -56,6 +62,15 @@ func _ready() -> void:
 	_speed.custom_minimum_size = Vector2(150, 44)
 	_speed.tooltip_text = "How quickly the bots take their turns"
 	top.add_child(_speed)
+	var sound := Style.button("", func() -> void: pass)
+	sound.custom_minimum_size = Vector2(52, 44)
+	sound.tooltip_text = "Sound and vibration"
+	sound.text = "🔊" if Sfx.sound_on() else "🔇"
+	sound.pressed.connect(func() -> void:
+		Sfx.set_sound(not Sfx.sound_on())
+		sound.text = "🔊" if Sfx.sound_on() else "🔇"
+		Sfx.play("tap"))
+	top.add_child(sound)
 
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(_scroll)
@@ -77,6 +92,7 @@ func _ready() -> void:
 func refresh() -> void:
 	_stars_label.text = "★ %d / %d" % [SaveData.total_stars(), Levels.count() * 3]
 	_speed.text = "Bots: %s" % Solo.SPEEDS[Solo.speed()]
+	_refresh_extras()
 	for child in _path.get_children():
 		child.queue_free()
 	var height := maxf(_scroll.size.y, 200.0)
@@ -115,7 +131,8 @@ func _add_node(level: int, center: Vector2, current: bool) -> void:
 	var info := Levels.info(level)
 	var open := Levels.is_unlocked(level)
 	var earned := SaveData.stars(level)
-	var diameter := NODE * (1.18 if info.boss else 1.0)
+	var final: bool = level == Levels.count()
+	var diameter := NODE * (1.4 if final else (1.18 if info.boss else 1.0))
 	var button := Button.new()
 	button.text = str(level) if open else "🔒"
 	button.disabled = not open
@@ -132,8 +149,14 @@ func _add_node(level: int, center: Vector2, current: bool) -> void:
 	if info.boss and open:
 		fill = Color("#f08aa0") if earned == 0 else fill
 	var edge := Color("#fff3c4") if open else Color("#7f8c97")
+	var halo := Color(1, 0.85, 0.4, 0.9) if current else Color(0, 0, 0, 0.35)
+	var halo_size := 16 if current else 5
+	if final and open:
+		edge = Color("#ffd447")
+		halo = Color(1.0, 0.7, 0.15, 0.95)
+		halo_size = 26
 	var radius := int(diameter / 2)
-	button.add_theme_stylebox_override("normal", Style.glow(fill, edge, radius, Color(1, 0.85, 0.4, 0.9) if current else Color(0, 0, 0, 0.35), 16 if current else 5))
+	button.add_theme_stylebox_override("normal", Style.glow(fill, edge, radius, halo, halo_size))
 	button.add_theme_stylebox_override("hover", Style.glow(fill.lightened(0.15), Color.WHITE, radius, Color(1, 0.9, 0.5, 0.9), 14))
 	button.add_theme_stylebox_override("pressed", Style.glow(fill.darkened(0.1), Color.WHITE, radius, Color(1, 0.9, 0.5, 0.9), 10))
 	button.add_theme_stylebox_override("disabled", Style.glow(fill, edge, radius, Color(0, 0, 0, 0.3), 4))
@@ -148,8 +171,20 @@ func _add_node(level: int, center: Vector2, current: bool) -> void:
 		bounce.tween_property(button, "scale", Vector2(1.08, 1.08), 0.6).set_trans(Tween.TRANS_SINE)
 		bounce.tween_property(button, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_SINE)
 		var you := Scoreboard.round_portrait(0, 44)
-		you.position = center + Vector2(-25, -diameter * 0.5 - 56)
+		you.position = center + Vector2(-25 if not final else -75, -diameter * 0.5 - 56)
 		_path.add_child(you)
+
+	if final:
+		var crown := Style.label("♛", 40, Style.GOLD)
+		crown.add_theme_color_override("font_outline_color", Color("#7a2a10"))
+		crown.add_theme_constant_override("outline_size", 6)
+		crown.size = Vector2(60, 50)
+		crown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		crown.position = center + Vector2(-30, -diameter * 0.5 - 40)
+		_path.add_child(crown)
+		var shine := crown.create_tween().set_loops()
+		shine.tween_property(crown, "modulate", Color(1.4, 1.3, 0.9), 0.8).set_trans(Tween.TRANS_SINE)
+		shine.tween_property(crown, "modulate", Color.WHITE, 0.8).set_trans(Tween.TRANS_SINE)
 
 	var caption := Style.label(_stars_text(earned) if open else "", 18, Style.GOLD)
 	if info.boss:
@@ -201,9 +236,48 @@ func _add_quick_play() -> void:
 	row.add_child(deal)
 	_change_bots(0)
 
+	_daily = Style.button("", func() -> void: daily_chosen.emit(), true)
+	_daily.custom_minimum_size = Vector2(170, 44)
+	_daily.tooltip_text = "One deal a day, the same for everyone"
+	add_child(_daily)
+	_daily.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_daily.offset_left = 12
+	_daily.offset_right = 182
+	_daily.offset_top = -60
+	_daily.offset_bottom = -16
+	_daily.pivot_offset = Vector2(85, 22)
+
+	_gift = Style.label("", 15, Style.CREAM)
+	_gift.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gift.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_gift.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_gift.add_theme_stylebox_override("normal", Style.trim(Color(0.07, 0.15, 0.27, 0.95), Style.SOFT_GOLD, 12, 6))
+	_gift.tooltip_text = "Stars unlock new card backs"
+	add_child(_gift)
+	_gift.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_gift.offset_left = -182
+	_gift.offset_right = -12
+	_gift.offset_top = -62
+	_gift.offset_bottom = -14
+
+
+func _refresh_extras() -> void:
+	var done := Daily.played_today()
+	_daily.text = "Daily ✓  · 🔥%d" % Daily.streak() if done else "📅 Daily challenge"
+	if not done and not _daily.has_meta("pulsing"):
+		_daily.set_meta("pulsing", true)
+		var pulse := _daily.create_tween().set_loops()
+		pulse.tween_property(_daily, "scale", Vector2(1.05, 1.05), 0.6).set_trans(Tween.TRANS_SINE)
+		pulse.tween_property(_daily, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_SINE)
+	var unlocked := CardArt.unlocked_backs()
+	if unlocked >= CardArt.back_count():
+		_gift.text = "🎁 Every card back unlocked!"
+	else:
+		_gift.text = "🎁 ★ %d → %s card back" % [unlocked * CardArt.STARS_PER_BACK, CardArt.BACK_NAMES[unlocked]]
+
 
 func _change_bots(delta: int) -> void:
-	_bots = clampi(_bots + delta, 1, Solo.BOT_NAMES.size())
+	_bots = clampi(_bots + delta, 1, Solo.MAX_BOTS)
 	_bots_label.text = "%d bot%s" % [_bots, "" if _bots == 1 else "s"]
 
 
@@ -237,15 +311,22 @@ func _show_card(level: int) -> void:
 	faces.alignment = BoxContainer.ALIGNMENT_CENTER
 	faces.add_theme_constant_override("separation", 6)
 	body.add_child(faces)
-	for seat in range(1, info.bots + 1):
-		var face := Scoreboard.round_portrait(seat, 42)
-		face.tooltip_text = Solo.BOT_NAMES[seat - 1]
+	var opponents := Bots.for_level(level, info.bots)
+	for bot: String in opponents:
+		var face := Scoreboard.round_portrait(Bots.face(bot), 42)
+		face.tooltip_text = bot
 		faces.add_child(face)
-	var versus := Style.label("vs %s" % ", ".join(Solo.BOT_NAMES.slice(0, info.bots)), 15, Style.CREAM)
+	var versus := Style.label("vs %s" % ", ".join(opponents), 15, Style.CREAM)
 	versus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	versus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(versus)
 
+	if info.rule != "normal":
+		var badge := Style.label("%s  —  %s" % [Levels.rule_badge(info.rule), Levels.rule_text(info.rule).split(": ")[1]], 16, Color("#bfe3ea"))
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		badge.add_theme_stylebox_override("normal", Style.trim(Color("#1d3a5c"), Style.TEAL_EDGE, 10, 6))
+		body.add_child(badge)
 	var goal := Style.label(Levels.goal_text(info), 18, Style.GOLD)
 	goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

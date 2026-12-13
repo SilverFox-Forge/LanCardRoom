@@ -7,7 +7,8 @@ static var _file: ConfigFile
 
 
 static func value(section: String, key: String, fallback: Variant = null) -> Variant:
-	return _load().get_value(section, key, fallback)
+	var file := _load()
+	return file.get_value(section, key) if file.has_section_key(section, key) else fallback
 
 
 static func store(section: String, key: String, data: Variant) -> void:
@@ -24,6 +25,7 @@ static func record_stars(level: int, earned: int) -> bool:
 	if earned <= stars(level):
 		return false
 	store("levels", str(level), earned)
+	load("res://ui/achievements.gd").check_all()
 	return true
 
 
@@ -42,6 +44,15 @@ static func next_level(level_count: int) -> int:
 		if stars(level) == 0:
 			return level
 	return level_count
+
+
+## Forget levels, stats and the daily streak. Name, face and preferences stay.
+static func reset_progress() -> void:
+	var file := _load()
+	for section: String in ["levels", "stats", "daily"]:
+		if file.has_section(section):
+			file.erase_section(section)
+	file.save(PATH)
 
 
 static func _load() -> ConfigFile:

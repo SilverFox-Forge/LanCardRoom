@@ -3,6 +3,14 @@ extends Control
 const Updater = preload("res://updates/release_updater.gd")
 const Levels = preload("res://games/old_maid/levels.gd")
 const SaveData = preload("res://ui/save_data.gd")
+const Style = preload("res://ui/style.gd")
+const Profile = preload("res://ui/profile.gd")
+const Daily = preload("res://games/old_maid/daily.gd")
+const Scoreboard = preload("res://network/scoreboard.gd")
+const WelcomePanel = preload("res://ui/welcome_panel.gd")
+const SETTINGS := "res://ui/settings_screen.tscn"
+const OLD_MAID := "res://games/old_maid/solo_screen.tscn"
+const CRAZY_EIGHTS := "res://games/crazy_eights/eights_screen.tscn"
 
 
 func _ready() -> void:
@@ -14,8 +22,16 @@ func _ready() -> void:
 	var stars := SaveData.total_stars()
 	var level := SaveData.next_level(Levels.count())
 	%Progress.text = "Garden Journey · Level %d · ★ %d" % [level, stars] if stars > 0 else "%d levels to explore" % Levels.count()
+	_add_daily_line()
+	_add_corner_buttons()
 	resized.connect(_layout_menu)
 	_layout_menu()
+	if not Profile.exists():
+		$Center.hide()
+		$Corner.hide()
+		var welcome := WelcomePanel.new()
+		welcome.finished.connect(_welcomed)
+		add_child(welcome)
 
 	if OS.get_name() in ["Windows", "Android"]:
 		var updater := Updater.new()
@@ -43,6 +59,85 @@ func _ready() -> void:
 	status.visible = not notice.is_empty()
 
 
+func _welcomed() -> void:
+	$Center.show()
+	$Corner.show()
+	_refresh_chip()
+
+
+func _add_daily_line() -> void:
+	var line := Style.label("", 14, Style.SOFT_GOLD)
+	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var streak := Daily.streak()
+	if Daily.played_today():
+		line.text = "Daily done · streak %d 🔥" % streak
+	else:
+		line.text = "Daily challenge ready"
+	var menu: VBoxContainer = %Progress.get_parent()
+	menu.add_child(line)
+	menu.move_child(line, %Progress.get_index() + 1)
+
+
+## A profile chip (top left) and a gear (top right); both open settings.
+func _add_corner_buttons() -> void:
+	var corner := Control.new()
+	corner.name = "Corner"
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(corner)
+	corner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var chip := Button.new()
+	chip.name = "Chip"
+	chip.add_theme_stylebox_override("normal", Style.trim(Style.MENU_PANEL, Style.SOFT_GOLD, 22, 4))
+	chip.add_theme_stylebox_override("hover", Style.trim(Color("#286981"), Style.GOLD, 22, 4))
+	chip.add_theme_stylebox_override("pressed", Style.trim(Color("#286981"), Style.GOLD, 22, 4))
+	chip.add_theme_stylebox_override("focus", Style.focus_ring(22))
+	chip.custom_minimum_size = Vector2(0, 48)
+	chip.pressed.connect(_open_settings)
+	chip.tooltip_text = "Profile and settings"
+	corner.add_child(chip)
+	chip.position = Vector2(12, 10)
+	var row := HBoxContainer.new()
+	row.name = "Row"
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	chip.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 4
+	row.offset_top = 3
+	row.offset_right = -12
+	row.offset_bottom = -3
+	var gear := Style.button("⚙", _open_settings)
+	gear.name = "Gear"
+	gear.custom_minimum_size = Vector2(48, 48)
+	gear.add_theme_font_size_override("font_size", 24)
+	gear.tooltip_text = "Settings"
+	corner.add_child(gear)
+	gear.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	gear.offset_left = -60
+	gear.offset_right = -12
+	gear.offset_top = 10
+	gear.offset_bottom = 58
+	_refresh_chip()
+
+
+func _refresh_chip() -> void:
+	var row: HBoxContainer = $Corner/Chip/Row
+	for child in row.get_children():
+		child.free()
+	row.add_child(Scoreboard.round_portrait(Profile.face(), 32.0))
+	var label := Style.label(Profile.display_name(), 16)
+	label.custom_minimum_size.x = 0
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(label)
+	var chip: Button = $Corner/Chip
+	chip.custom_minimum_size.x = 76.0 + minf(140.0, label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
+	chip.size = chip.custom_minimum_size
+
+
+func _open_settings() -> void:
+	get_tree().change_scene_to_file(SETTINGS)
+
+
 func _layout_menu() -> void:
 	var stacked := size.x < 680 or size.y > size.x
 	var layout: BoxContainer = %Layout
@@ -51,8 +146,38 @@ func _layout_menu() -> void:
 	icon.custom_minimum_size = Vector2(92, 92) if stacked else Vector2(126, 126)
 
 
+## "Play vs Bots" asks which game to play against the bots.
 func _open_solo_table() -> void:
-	get_tree().change_scene_to_file("res://games/old_maid/solo_screen.tscn")
+	if has_node("GamePicker"):
+		return
+	var shade := ColorRect.new()
+	shade.name = "GamePicker"
+	shade.color = Style.SHADE
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	shade.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", Style.trim(Style.PANEL, Style.GOLD, 18, 18))
+	panel.custom_minimum_size.x = 340
+	center.add_child(panel)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 10)
+	panel.add_child(body)
+	var title := Style.label("Play vs Bots", 26)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(title)
+	for entry: Array in [["Old Maid · Garden Journey", OLD_MAID], ["Crazy Eights", CRAZY_EIGHTS]]:
+		var button := Style.button(entry[0], func() -> void: get_tree().change_scene_to_file(entry[1]), entry[1] == OLD_MAID)
+		button.custom_minimum_size = Vector2(0, 56)
+		button.add_theme_font_size_override("font_size", 19)
+		body.add_child(button)
+		if entry[1] == OLD_MAID:
+			button.grab_focus()
+	var back := Style.button("Back", shade.queue_free)
+	back.custom_minimum_size = Vector2(0, 48)
+	body.add_child(back)
 
 
 func _open_lan(joining: bool) -> void:

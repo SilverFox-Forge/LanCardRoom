@@ -2,14 +2,28 @@ extends PanelContainer
 
 signal close_requested
 
-const PORTRAITS = preload("res://games/old_maid/art/player_portraits.png")
+## Portrait sheets, 3 x 2 faces each. Face n is tile n % 6 of sheet n / 6.
+const SHEETS := [
+	"res://games/old_maid/art/player_portraits.png",
+	"res://games/old_maid/art/portraits_b.png",
+	"res://games/old_maid/art/portraits_c.png",
+	"res://games/old_maid/art/portraits_d.png",
+]
 const GOLD := Color("#f7c67b")
 const SAFE := Color("#b1f3c3")
 const JOKER := Color("#ffbcc5")
 const CREAM := Color("#fff3d3")
 
 var closable := false
+## Optional face index per seat; seats without one use the seat number.
+var faces: Array = []
+static var _sheets: Array[Texture2D] = []
+## [title, roster key, ink, fill] per score column.
+const OLD_MAID_COLUMNS := [["Safe", "safe_rounds", SAFE, Color("#234a46")], ["Joker", "joker_rounds", JOKER, Color("#53354e")]]
+const NIGHT_COLUMNS := [["Points", "points", GOLD, Color("#4a3a22")], ["Wins", "wins", SAFE, Color("#234a46")], ["Rounds", "rounds", CREAM, Color("#2a3f5a")]]
+const WIN_COLUMNS := [["Wins", "wins", SAFE, Color("#234a46")], ["Rounds", "rounds", CREAM, Color("#2a3f5a")]]
 var _rows := VBoxContainer.new()
+var _header := VBoxContainer.new()
 var _close: Button
 
 
@@ -37,29 +51,60 @@ func _ready() -> void:
 		_close.pressed.connect(func() -> void: close_requested.emit())
 		header.add_child(_close)
 
-	var columns := _row(content, Color("#18344f"), Color("#315674"))
-	columns.add_child(_player_column("Player", -1, "", 15))
-	columns.add_child(_score("Safe", SAFE, Color("#234a46"), 15))
-	columns.add_child(_score("Joker", JOKER, Color("#53354e"), 15))
+	content.add_child(_header)
+	_build_header(OLD_MAID_COLUMNS)
 	_rows.add_theme_constant_override("separation", 5)
 	content.add_child(_rows)
 
 
+## Columns follow the roster: LAN night points, Old Maid safe/joker rounds, or wins and rounds.
+## The night leader gets a crown, and people waiting for the next round are marked.
 func show_players(players: Array, local_id: int, host_id := -1, seats: Array = []) -> void:
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
+	var columns := _columns_for(players)
+	_build_header(columns)
+	var best := 0
+	for player: Dictionary in players:
+		best = maxi(best, int(player.get("points", 0)))
 
 	for index in range(players.size()):
 		var player: Dictionary = players[index]
 		var is_you: bool = player.id == local_id
 		var player_name: String = player.name
 		var seat := seats.find(player_name) if not seats.is_empty() else index
-		var marker := "You" if is_you else ("Host" if player.id == host_id else "")
+		var marks: Array[String] = []
+		if is_you:
+			marks.append("You")
+		elif player.id == host_id:
+			marks.append("Host")
+		if player.get("watching", false):
+			marks.append("Watching")
+		var crowned := best > 0 and int(player.get("points", 0)) == best
 		var row := _row(_rows, Color("#22465d") if is_you else Color("#1a334d"), GOLD if is_you else Color("#315674"))
-		row.add_child(_player_column(player_name, seat, marker, 17))
-		row.add_child(_score(str(player.safe_rounds), SAFE, Color("#234a46"), 20))
-		row.add_child(_score(str(player.joker_rounds), JOKER, Color("#53354e"), 20))
+		row.add_child(_player_column(("👑 " if crowned else "") + player_name, seat, " · ".join(marks), 17))
+		for column: Array in columns:
+			row.add_child(_score(str(player.get(column[1], 0)), column[2], column[3], 20))
+
+
+func _columns_for(players: Array) -> Array:
+	var sample: Dictionary = players[0] if not players.is_empty() else {}
+	if sample.has("points"):
+		return NIGHT_COLUMNS
+	if sample.has("wins") and not sample.has("safe_rounds"):
+		return WIN_COLUMNS
+	return OLD_MAID_COLUMNS
+
+
+func _build_header(columns: Array) -> void:
+	for child in _header.get_children():
+		_header.remove_child(child)
+		child.queue_free()
+	var row := _row(_header, Color("#18344f"), Color("#315674"))
+	row.add_child(_player_column("Player", -1, "", 15))
+	for column: Array in columns:
+		row.add_child(_score(column[0], column[2], column[3], 15))
 
 
 func focus_close() -> void:
@@ -77,17 +122,38 @@ func _row(owner: BoxContainer, fill: Color, border: Color) -> HBoxContainer:
 	return row
 
 
-static func portrait_texture(seat: int) -> AtlasTexture:
+static func face_count() -> int:
+	return _loaded_sheets().size() * 6
+
+
+## The portrait for a face index (see SHEETS).
+static func portrait_texture(face: int) -> AtlasTexture:
+	var sheets := _loaded_sheets()
+	face = posmod(face, sheets.size() * 6)
+	var sheet: Texture2D = sheets[floori(face / 6.0)]
+	var tile_index := face % 6
 	var atlas := AtlasTexture.new()
-	atlas.atlas = PORTRAITS
+	atlas.atlas = sheet
 	atlas.filter_clip = true
-	var tile := Vector2(PORTRAITS.get_width() / 3.0, PORTRAITS.get_height() / 2.0)
-	atlas.region = Rect2(Vector2(seat % 3, floori(seat / 3.0)) * tile, tile)
+	var tile := Vector2(sheet.get_width() / 3.0, sheet.get_height() / 2.0)
+	atlas.region = Rect2(Vector2(tile_index % 3, floori(tile_index / 3.0)) * tile, tile)
 	return atlas
 
 
+static func _loaded_sheets() -> Array[Texture2D]:
+	if _sheets.is_empty():
+		for path: String in SHEETS:
+			if ResourceLoader.exists(path):
+				_sheets.append(load(path))
+	return _sheets
+
+
+func _face(seat: int) -> int:
+	return int(faces[seat]) if seat < faces.size() else seat
+
+
 ## A circular portrait in a gold rim, for places outside the table seats.
-static func round_portrait(seat: int, diameter: float) -> PanelContainer:
+static func round_portrait(face: int, diameter: float) -> PanelContainer:
 	var rim := PanelContainer.new()
 	var rim_style := StyleBoxFlat.new()
 	rim_style.bg_color = Color("#122848")  # Style.INK
@@ -105,13 +171,13 @@ static func round_portrait(seat: int, diameter: float) -> PanelContainer:
 	crop.add_theme_stylebox_override("panel", mask)
 	crop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rim.add_child(crop)
-	var face := TextureRect.new()
-	face.texture = portrait_texture(seat)
-	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	face.custom_minimum_size = Vector2(diameter, diameter)
-	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	crop.add_child(face)
+	var picture := TextureRect.new()
+	picture.texture = portrait_texture(face)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.custom_minimum_size = Vector2(diameter, diameter)
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crop.add_child(picture)
 	return rim
 
 
@@ -121,7 +187,7 @@ func _player_column(player_name: String, seat: int, marker: String, font_size: i
 	column.add_theme_constant_override("separation", 7)
 	if seat >= 0:
 		var face := TextureRect.new()
-		face.texture = portrait_texture(seat)
+		face.texture = portrait_texture(_face(seat))
 		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		face.custom_minimum_size = Vector2(32, 32)

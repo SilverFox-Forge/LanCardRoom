@@ -8,6 +8,7 @@ const SOFT_GOLD := Color("#d2a867")
 const TEAL_EDGE := Color("#467d92")
 const SAFE := Color("#b1f3c3")
 const DANGER := Color("#ffbcc5")
+const DANGER_FILL := Color("#4a1f2e")
 const SHADE := Color(0.015, 0.06, 0.12, 0.73)
 const PANEL := Color("#11253f")
 const MENU_PANEL := Color(0.059, 0.126, 0.224, 0.97)
@@ -54,7 +55,8 @@ static func button(text: String, action: Callable, primary := false) -> Button:
 		button.add_theme_stylebox_override("pressed", trim(Color("#17365a"), Color("#ffffff"), 10))
 		button.add_theme_color_override("font_color", CREAM)
 	button.add_theme_stylebox_override("focus", focus_ring(12))
-	button.pressed.connect(action)
+	if action.is_valid():
+		button.pressed.connect(action)
 	return button
 
 
@@ -75,3 +77,30 @@ static func label(text: String, font_size := 18, color := CREAM) -> Label:
 	item.add_theme_font_size_override("font_size", font_size)
 	item.add_theme_color_override("font_color", color)
 	return item
+
+
+## A destructive action button: dark red with a soft pink outline.
+static func danger_button(text: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.add_theme_stylebox_override("normal", trim(DANGER_FILL, DANGER, 10))
+	button.add_theme_stylebox_override("hover", trim(DANGER_FILL.lightened(0.15), CREAM, 10))
+	button.add_theme_stylebox_override("pressed", trim(DANGER_FILL.darkened(0.2), CREAM, 10))
+	button.add_theme_stylebox_override("focus", focus_ring(12))
+	button.add_theme_color_override("font_color", DANGER)
+	button.pressed.connect(action)
+	return button
+
+
+## A single-line text field in the ink style.
+static func field(placeholder: String, max_length: int) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.placeholder_text = placeholder
+	edit.max_length = max_length
+	edit.custom_minimum_size = Vector2(0, 46)
+	edit.add_theme_stylebox_override("normal", trim(INK, TEAL_EDGE, 10, 10))
+	edit.add_theme_stylebox_override("focus", trim(INK, GOLD, 10, 10))
+	edit.add_theme_color_override("font_color", CREAM)
+	edit.add_theme_color_override("font_placeholder_color", SOFT_GOLD.darkened(0.2))
+	edit.add_theme_color_override("caret_color", GOLD)
+	return edit

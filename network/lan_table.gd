@@ -8,9 +8,13 @@ const Fan = preload("res://games/old_maid/card_fan.gd")
 const CardArt = preload("res://games/old_maid/card_art.gd")
 const Fx = preload("res://network/table_fx.gd")
 const Style = preload("res://ui/style.gd")
-const BOARD = preload("res://games/old_maid/art/sky_table.png")
+const Themes = preload("res://ui/themes.gd")
 const RAIL = preload("res://games/old_maid/art/foreground_rail.gdshader")
 const Scoreboard = preload("res://network/scoreboard.gd")
+const Hud = preload("res://network/table_hud.gd")
+const TableHand = preload("res://network/table_hand.gd")
+const Extras = preload("res://network/table_extras.gd")
+const ScoreOverlay = preload("res://network/score_overlay.gd")
 const GOLD := Style.GOLD
 const INK := Style.INK
 const AIM_LIFT := 20.0
@@ -28,14 +32,16 @@ var _fx := Fx.new()
 var _timer := Label.new()
 var _prompt: Label
 var _prompt_text := ""
-var _scores := Scoreboard.new()
-var _score_overlay := ColorRect.new()
+var _score_overlay := ScoreOverlay.new()
 var _scores_button: Button
+var _points := {}
+var _fans := {}
+var _reacting := false
 
 
 func _ready() -> void:
 	var board := TextureRect.new()
-	board.texture = BOARD
+	board.texture = Themes.texture()
 	board.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	board.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -54,7 +60,7 @@ func _ready() -> void:
 	_timer.add_theme_font_size_override("font_size", 16)
 	clock.add_child(_timer)
 	add_child(clock)
-	_place(clock, Vector2(0.17, 0.055), Vector2(177, 42))
+	_place(clock, Vector2(0.19, 0.055), Vector2(230, 42))
 
 	_scores_button = _button("Scores", _open_scores)
 	add_child(_scores_button)
@@ -63,20 +69,17 @@ func _ready() -> void:
 	add_child(leave)
 	_place(leave, Vector2(0.89, 0.055), Vector2(78, 42))
 
-	_score_overlay.color = Style.SHADE
 	add_child(_score_overlay)
 	_score_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_score_overlay.hide()
-	var center := CenterContainer.new()
-	_score_overlay.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_scores.closable = true
-	center.add_child(_scores)
-	_scores.close_requested.connect(_close_scores)
+	_score_overlay.return_focus = _scores_button
 	resized.connect(_render)
 
 
 func show_match(view: Dictionary) -> void:
+	if session != null and session.has_signal("reaction") and not session.reaction.is_connected(_show_reaction):
+		session.reaction.connect(_show_reaction)
+	if session != null and session.has_signal("watcher_reaction") and not session.watcher_reaction.is_connected(_show_watcher_reaction):
+		session.watcher_reaction.connect(_show_watcher_reaction)
 	var prev := _view
 	_view = view
 	visible = not view.is_empty()
@@ -89,9 +92,18 @@ func show_match(view: Dictionary) -> void:
 		_last_event = event
 	_update_timer()
 	var points := _render()
-	_fx.play(prev, view, points, _point(_pile_anchor()), _point(Vector2(0.53, 0.82)))
+	var hand := _point(Vector2(0.53, 0.82))
+	_fx.play(prev, view, points, _point(_pile_anchor()), hand)
+	var move := Fx.shout(prev, view)
+	if not view.get("guided", false) or move.get("joker", false):
+		Hud.shout(_fx, view, move, points, hand)
+	var quip: Dictionary = view.get("quip", {})
+	if not quip.is_empty():
+		var spot := Hud.bubble_point(view, quip.seat, points, hand)
+		get_tree().create_timer(0.9).timeout.connect(_fx.bubble.bind(quip.seat, quip.text, spot, false))
+	_wiggle_arranged(prev, view)
 	if _score_overlay.visible:
-		_refresh_scores()
+		_score_overlay.refresh(session, _view)
 
 
 func _process(_delta: float) -> void:
@@ -102,8 +114,12 @@ func _process(_delta: float) -> void:
 func _update_timer() -> void:
 	var times: Vector2i = session.match_clock()
 	var heading := "Level %d" % _view.level if _view.has("level") else "Round %d" % _view.round_number
+	if _view.get("daily", false):
+		heading = "Daily"
 	if _view.has("level") and _view.level_rounds > 1:
 		heading += " · %d/%d" % [_view.level_round, _view.level_rounds]
+	if _view.get("rule_badge", "") != "":
+		heading += "  " + _view.rule_badge
 	var text := "%s  ·  %s" % [heading, _format_time(times.x)]
 	if _timer.text != text:
 		_timer.text = text
@@ -122,12 +138,17 @@ func _format_time(milliseconds: int) -> String:
 
 
 func _your_turn() -> bool:
-	return _view.active_seat == _view.your_seat and _view.loser_seat == Round.NO_SEAT
+	return not _watching() and _view.active_seat == _view.your_seat and _view.loser_seat == Round.NO_SEAT
+
+
+func _watching() -> bool:
+	return int(_view.get("your_seat", -1)) < 0
 
 
 ## Rebuild the table and return each seat's portrait centre in pixels.
 func _render() -> Dictionary:
 	var points := {}
+	_fans.clear()
 	if _view.is_empty():
 		return points
 	for child in _pieces.get_children():
@@ -136,7 +157,9 @@ func _render() -> Dictionary:
 	_prompt = null
 
 	var portrait := size.y > size.x
-	var your_seat: int = _view.your_seat
+	# A watcher has no seat: seat 0 takes the near place and every hand stays face down.
+	var watching := _watching()
+	var your_seat: int = maxi(0, _view.your_seat)
 	var table_seats := _seat_positions(_view.seat_names.size(), portrait)
 	var can_draw := _your_turn()
 	for offset in range(table_seats.size()):
@@ -155,7 +178,10 @@ func _render() -> Dictionary:
 		wide_draw = not portrait and _view.hand_sizes[_view.target_seat] > 8
 	var crowded := can_draw and (portrait or wide_draw)
 	_add_discard(portrait, wide_draw, crowded)
-	_add_personal_hand(portrait, wide_draw)
+	if watching:
+		_add_watched_hand(portrait)
+	else:
+		_add_personal_hand(portrait, wide_draw)
 	if not portrait and size.x / size.y > 1.65 and size.x / size.y < 1.9:
 		_add_foreground_rail()
 	if can_draw:
@@ -163,8 +189,21 @@ func _render() -> Dictionary:
 	if _view.loser_seat != Round.NO_SEAT:
 		_add_result()
 	else:
-		_add_narration(crowded, portrait)
+		var prompt: Array = Hud.narration(self, _view, _last_event, crowded, portrait) if _view.get("guided", false) else Hud.turn_chip(self, _view)
+		_prompt = prompt[0]
+		_prompt_text = prompt[1]
+		if watching:
+			Extras.watch_chip(_pieces, Vector2(0.5, 0.64))
+	# Keep seat names readable above any fan of cards.
+	for column in _pieces.get_children():
+		if column.is_in_group("seat_column"):
+			_pieces.move_child(column, -1)
+	for seat: int in _view.get("leader_seats", []):
+		if points.has(seat):
+			Extras.crown(_pieces, points[seat] - Vector2(0, 12), 36.0)
+	Extras.reaction_bar(_pieces, session, _seat_positions(_view.seat_names.size(), portrait)[0], _reacting, _toggle_reactions)
 	_update_timer()
+	_points = points
 	return points
 
 
@@ -190,6 +229,11 @@ func _add_seat(seat: int, center: Vector2) -> void:
 	column.add_theme_constant_override("separation", 2)
 	_pieces.add_child(column)
 	_place(column, center, Vector2(116, 86))
+	# Moved above every fan of cards once the table is built.
+	column.add_to_group("seat_column")
+	var away: bool = Array(_view.get("away_seats", [])).has(seat)
+	if away:
+		column.modulate = Color(1, 1, 1, 0.45)
 
 	var playing: bool = _view.loser_seat == Round.NO_SEAT
 	var is_active: bool = playing and seat == _view.active_seat
@@ -210,7 +254,8 @@ func _add_seat(seat: int, center: Vector2) -> void:
 	rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(rim)
 	var portrait := TextureRect.new()
-	portrait.texture = Scoreboard.portrait_texture(seat)
+	var faces: Array = _view.get("seat_faces", [])
+	portrait.texture = Scoreboard.portrait_texture(faces[seat] if seat < faces.size() else seat)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.custom_minimum_size = Vector2(64, 64)
@@ -233,6 +278,8 @@ func _add_seat(seat: int, center: Vector2) -> void:
 	var count: int = _view.hand_sizes[seat]
 	var display_name: String = "You" if seat == _view.your_seat else _view.seat_names[seat]
 	name.text = "%s · %s" % [display_name, ("Safe" if count == 0 else str(count))]
+	if away:
+		name.text = "%s · away…" % display_name
 	name.tooltip_text = display_name
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -276,6 +323,7 @@ func _seat_fan(seat: Vector2, portrait: bool, expanded: bool) -> Container:
 
 func _add_hidden_hand(seat: int, pos: Vector2, count: int, portrait: bool) -> void:
 	var fan := _seat_fan(pos, portrait, false)
+	_fans[seat] = fan
 	var aimed: int = _view.get("aim_slot", -1) if seat == _view.target_seat else -1
 	for index in range(count):
 		var back := Control.new()
@@ -286,23 +334,9 @@ func _add_hidden_hand(seat: int, pos: Vector2, count: int, portrait: bool) -> vo
 			back.add_child(joker)
 			continue
 		if index == aimed:
-			_lift(back, CardArt.add_back_art(back))
+			TableHand.lift(back, CardArt.add_back_art(back), Color(1.0, 0.75, 0.2, 0.9))
 		else:
 			CardArt.add_back_art(back)
-
-
-## Raise a card and outline it so everyone sees which card is about to be drawn.
-func _lift(holder: Control, art: Control) -> void:
-	var halo := Panel.new()
-	halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	halo.add_theme_stylebox_override("panel", Style.glow(Color(0, 0, 0, 0), Color("#fff6b5"), 9, Color(1.0, 0.75, 0.2, 0.9), 12))
-	holder.add_child(halo)
-	holder.move_child(halo, 0)
-	halo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for item: Control in [halo, art]:
-		item.offset_top -= AIM_LIFT
-		item.offset_bottom -= AIM_LIFT
-	holder.z_index = 1
 
 
 func _pile_anchor() -> Vector2:
@@ -324,32 +358,80 @@ func _add_discard(portrait: bool, wide_draw: bool, crowded: bool) -> void:
 
 
 func _add_personal_hand(portrait: bool, wide_draw: bool) -> void:
+	var hand := TableHand.new()
+	var card_size := Vector2(79, 110) if portrait else Vector2(119, 118 if wide_draw else 166)
+	hand.setup(session, _view, card_size, 31 if portrait else 63)
+	hand.selection_changed.connect(_render)
+	_pieces.add_child(hand)
+	var width := size.x * (0.68 if portrait else 0.66)
+	_place(hand, Vector2(0.53, 0.88 if portrait else (0.87 if wide_draw else 0.819)), Vector2(width, 154))
+	if _view.loser_seat == Round.NO_SEAT and _view.hand.size() > 1:
+		var tools := TableHand.tools(session, _view)
+		_pieces.add_child(tools)
+		_place(tools, Vector2(0.145, 0.64 if not portrait else 0.73), Vector2(162, 44))
+
+
+func _toggle_reactions() -> void:
+	_reacting = not _reacting
+	_render()
+
+
+## A watcher sees the near seat's hand face down where their own hand would be.
+func _add_watched_hand(portrait: bool) -> void:
+	var count: int = _view.hand_sizes[0]
+	if count == 0:
+		return
 	var fan := Fan.new()
 	fan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fan.card_size = Vector2(79, 110) if portrait else Vector2(119, 118 if wide_draw else 166)
-	fan.spacing = 31 if portrait else 63
-	fan.sweep = 10
-	fan.arc_height = 8
+	fan.card_size = Vector2(60, 92) if portrait else Vector2(72, 108)
+	fan.spacing = 28
+	fan.sweep = 8
+	fan.arc_height = 6
 	_pieces.add_child(fan)
-	var width := size.x * (0.68 if portrait else 0.66)
-	_place(fan, Vector2(0.53, 0.88 if portrait else (0.87 if wide_draw else 0.819)), Vector2(width, 154))
-	var aimed: int = _view.get("aim_card", Round.INVALID_CARD)
-	for card: int in CardArt.sorted(_view.hand):
-		var face := CardArt.face(card, fan.card_size)
-		if card == aimed:
-			var holder := Control.new()
-			holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			holder.add_child(face)
-			face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			fan.add_child(holder)
-			_lift(holder, face)
+	_place(fan, Vector2(0.53, 0.86), Vector2(size.x * 0.5, 120))
+	_fans[0] = fan
+	for index in range(count):
+		var back := Control.new()
+		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fan.add_child(back)
+		if 0 == _view.loser_seat:
+			back.add_child(CardArt.face(Round.JOKER, fan.card_size))
 		else:
-			fan.add_child(face)
+			CardArt.add_back_art(back)
+
+
+func _show_reaction(seat: int, emoji: String) -> void:
+	if _view.is_empty():
+		return
+	var at := Hud.bubble_point(_view, seat, _points, _point(Vector2(0.53, 0.82)))
+	_fx.pop_emoji(emoji, at)
+
+
+func _show_watcher_reaction(player_name: String, emoji: String) -> void:
+	if not _view.is_empty() and visible:
+		Extras.watcher_reaction(_fx, size, player_name, emoji)
+
+
+## A seat that rearranged its cards gives its fan a quick shake.
+func _wiggle_arranged(prev: Dictionary, view: Dictionary) -> void:
+	var before: Array = prev.get("arranged", [])
+	var after: Array = view.get("arranged", [])
+	if prev.get("round_id", -1) != view.get("round_id", -2) or before.size() != after.size():
+		return
+	for seat in range(after.size()):
+		if after[seat] != before[seat] and seat != view.your_seat and _fans.has(seat):
+			var fan: Control = _fans[seat]
+			fan.pivot_offset = fan.size * 0.5
+			var shake := fan.create_tween()
+			for step in range(5):
+				shake.tween_property(fan, "rotation_degrees", 5.0 if step % 2 == 0 else -5.0, 0.07)
+			shake.tween_property(fan, "rotation_degrees", 0.0, 0.07)
+			Sfx.play("card", 1.4)
 
 
 func _add_foreground_rail() -> void:
 	var rail := TextureRect.new()
-	rail.texture = BOARD
+	rail.texture = Themes.texture()
 	rail.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -393,6 +475,12 @@ func _add_draw_choices(target: Vector2, portrait: bool, wide_draw: bool) -> void
 		back.add_theme_stylebox_override("focus", hover)
 		cards.add_child(back)
 		CardArt.add_back_art(back)
+		if int(_view.get("peek_slot", -1)) == slot:
+			# Peek booster: this card is face up, for your eyes only.
+			var seen := CardArt.face(_view.peek_card, card_size - Vector2(6, 6))
+			back.add_child(seen)
+			seen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			seen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		back.mouse_entered.connect(func() -> void: back.position.y -= 8)
 		back.mouse_exited.connect(cards.queue_sort)
 
@@ -401,49 +489,11 @@ func _choose_card(round_id: int, turn: int, slot: int) -> void:
 	session.request_draw(round_id, turn, slot)
 
 
-## What just happened, and whose move it is now.
-func _add_narration(crowded: bool, portrait: bool) -> void:
-	var target_name: String = _view.seat_names[_view.target_seat]
-	var active_name: String = _view.seat_names[_view.active_seat]
-	if _your_turn():
-		_prompt_text = "Your turn — tap one of %s's cards" % target_name
-	elif _view.target_seat == _view.your_seat:
-		_prompt_text = "%s is picking one of your cards…" % active_name
-	else:
-		_prompt_text = "%s is picking a card from %s…" % [active_name, target_name]
-
-	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", _trim(Color(0.07, 0.16, 0.29, 0.92), GOLD, 12, 6))
-	var lines := VBoxContainer.new()
-	lines.add_theme_constant_override("separation", 0)
-	panel.add_child(lines)
-	if not crowded and not _last_event.is_empty():
-		var event := Style.label(_last_event, 15, Color("#bfe3ea"))
-		event.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		event.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lines.add_child(event)
-	_prompt = Style.label(_prompt_text, 18, GOLD if _your_turn() else Style.CREAM)
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lines.add_child(_prompt)
-	_pieces.add_child(panel)
-	var width := minf(size.x * 0.5, 470.0)
-	# Grow upward from just above the hand so the card corners stay visible.
-	var anchor := Vector2(0.5, 0.48 if portrait else 0.47) if crowded else Vector2(0.5, 0.685)
-	_place(panel, anchor, Vector2(width, 0), Vector2(0.5, 0.5 if crowded else 1.0))
-	if not crowded:
-		panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	if _your_turn():
-		panel.pivot_offset = Vector2(width * 0.5, 20)
-		var pulse := panel.create_tween().set_loops()
-		pulse.tween_property(panel, "scale", Vector2(1.04, 1.04), 0.55)
-		pulse.tween_property(panel, "scale", Vector2.ONE, 0.55)
-
-
 func _add_result() -> void:
 	var loser: int = _view.loser_seat
 	var text := "You kept the Joker!" if loser == _view.your_seat else "%s kept the Joker — you're safe!" % _view.seat_names[loser]
+	if _watching():
+		text = "%s kept the Joker. You'll be dealt in next round." % _view.seat_names[loser]
 	_badge(text, Vector2(0.5, 0.60), 360)
 	if session.is_hosting() and show_result_actions:
 		var actions := HBoxContainer.new()
@@ -463,26 +513,7 @@ func _add_result() -> void:
 
 
 func _open_scores() -> void:
-	_refresh_scores()
-	_score_overlay.show()
-	_scores.focus_close()
-
-
-func _refresh_scores() -> void:
-	var seats: Array = _view.seat_names
-	var local_id: int = session.local_player_id()
-	_scores.show_players(session.players(), local_id, -1, seats)
-
-
-func _close_scores() -> void:
-	_score_overlay.hide()
-	_scores_button.grab_focus()
-
-
-func _input(event: InputEvent) -> void:
-	if _score_overlay.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		_close_scores()
+	_score_overlay.open(session, _view)
 
 
 func _badge(text: String, center: Vector2, width: float) -> void:
