@@ -12,6 +12,10 @@ const CHORD_SECONDS := 3.0
 const FADE_SECONDS := 2.5
 const DEFAULT_VOLUME := 0.3
 const PEAK := 0.55  ## loudness of a full-volume track, so the slider range stays gentle
+## Frames copied from the loop start onto its end. The mixer reads a few frames past
+## the play position to interpolate; without this tail it read past the buffer at the
+## loop point and crashed the audio thread on Android (0.1.5).
+const TAIL := 64
 ## Per mood: name, four chords (MIDI notes), arpeggio step in seconds (divides 3.0),
 ## arpeggio pattern (indices into the chord plus 4 = the same note an octave up), pad and arpeggio level.
 const MOODS := [
@@ -81,7 +85,7 @@ func set_volume(value: float) -> void:
 ## Which mood the current scene wants: menus use mood 0, tables use their theme's mood.
 func mood_for_scene(path: String) -> int:
 	if path.contains("/games/") or path.contains("/network/"):
-		return 1 + load("res://ui/themes.gd").chosen()
+		return 1 + load("res://ui/themes.gd").chosen() % (MOODS.size() - 1)
 	return 0
 
 
@@ -123,20 +127,27 @@ func _start_rendering() -> void:
 
 func _render_all() -> void:
 	# Menu first, then the chosen table theme, then the rest.
-	var order := [0, 1 + load("res://ui/themes.gd").chosen()]
+	var order := [0, 1 + load("res://ui/themes.gd").chosen() % (MOODS.size() - 1)]
 	for index in range(MOODS.size()):
 		if not order.has(index):
 			order.append(index)
 	for index: int in order:
-		_stored.call_deferred(index, build_mood(index))
+		_stored.call_deferred(index, render_mood(index))
 
 
-func _stored(index: int, stream: AudioStreamWAV) -> void:
-	_streams[index] = stream
+## Wrap rendered samples in a stream on the main thread; only the maths runs in the worker.
+func _stored(index: int, data: PackedByteArray) -> void:
+	_streams[index] = make_stream(data)
 
 
-## Render one mood as a seamless looping mono 16-bit stream. Safe to call off the main thread.
+## A looping stream for one mood (main thread).
 static func build_mood(index: int) -> AudioStreamWAV:
+	return make_stream(render_mood(index))
+
+
+## Mono 16-bit samples of one seamless loop plus TAIL frames repeating its start.
+## Pure data, safe to call off the main thread.
+static func render_mood(index: int) -> PackedByteArray:
 	var mood: Dictionary = MOODS[clampi(index, 0, MOODS.size() - 1)]
 	var total := int(RATE * LOOP_SECONDS)
 	var mix := PackedFloat32Array()
@@ -155,9 +166,13 @@ static func build_mood(index: int) -> AudioStreamWAV:
 			var note: int = chord[pick % 4] + (12 if pick >= 4 else 0)
 			_add(mix, _pluck(note, cache), start + int(beat * mood.step * RATE), mood.arp * 0.2)
 	var data := PackedByteArray()
-	data.resize(total * 2)
-	for i in range(total):
-		data.encode_s16(i * 2, int(clampf(mix[i], -1.0, 1.0) * 32767.0))
+	data.resize((total + TAIL) * 2)
+	for i in range(total + TAIL):
+		data.encode_s16(i * 2, int(clampf(mix[i % total], -1.0, 1.0) * 32767.0))
+	return data
+
+
+static func make_stream(data: PackedByteArray) -> AudioStreamWAV:
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = RATE
@@ -165,7 +180,7 @@ static func build_mood(index: int) -> AudioStreamWAV:
 	stream.data = data
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	stream.loop_begin = 0
-	stream.loop_end = total
+	stream.loop_end = int(RATE * LOOP_SECONDS)
 	return stream
 
 

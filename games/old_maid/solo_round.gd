@@ -13,6 +13,8 @@ const Daily = preload("res://games/old_maid/daily.gd")
 const Profile = preload("res://ui/profile.gd")
 const Boosters = preload("res://games/old_maid/boosters.gd")
 const Difficulty = preload("res://games/bot_difficulty.gd")
+const MaidBoss = preload("res://games/old_maid/maid_boss.gd")
+const BossCast = preload("res://games/journey/boss_cast.gd")
 const REACTIONS := ["😂", "😱", "👏", "🃏", "😎", "🙏"]
 const MAX_BOTS := 5
 const SPEEDS := ["Relaxed", "Normal", "Fast"]
@@ -21,6 +23,8 @@ const AIM_DELAYS := [1.5, 1.0, 0.5]
 const DRAW_DELAYS := [1.1, 0.75, 0.35]
 
 var level: Dictionary = {}
+## The boss of a boss level (maid_boss.gd); inert elsewhere.
+var boss: RefCounted = MaidBoss.new()
 
 var _round: Round
 var _roster: Array[Dictionary] = []
@@ -52,6 +56,7 @@ static func set_speed(value: int) -> void:
 ## Quick play: a free rematchable table without level goals.
 func play(bot_count: int) -> bool:
 	level = {}
+	boss = MaidBoss.new()
 	_rng.randomize()
 	return _seat_bots(bot_count, false, Bots.random(bot_count)) and start_match()
 
@@ -61,6 +66,7 @@ func play_daily() -> bool:
 	level = {"daily": true, "level": 0, "bots": Daily.BOTS, "rounds": Daily.ROUNDS, "turn_limit": 0}
 	_level_safe = 0
 	_level_played = 0
+	boss = MaidBoss.new()
 	_rng.seed = Daily.seed_for(Daily.today())
 	var pool := Bots.available()
 	var names := []
@@ -76,7 +82,9 @@ func play_level(number: int) -> bool:
 	level = Levels.info(number)
 	_level_safe = 0
 	_level_played = 0
-	return _seat_bots(level.bots, true, Bots.for_level(number, level.bots)) and start_match()
+	boss = MaidBoss.for_level(number)
+	var names := BossCast.place("old_maid", number, Bots.for_level(number, level.bots))
+	return _seat_bots(level.bots, true, names) and boss.seat_in(_roster) and start_match()
 
 
 func start_match() -> bool:
@@ -85,6 +93,7 @@ func start_match() -> bool:
 	if _round != null and _view.loser_seat == Round.NO_SEAT:
 		return false
 	_round = Round.new()
+	preload("res://ui/album.gd").meet(_roster)
 	var deck: Array[int] = []
 	if level.get("daily", false):
 		deck.assign(range(Round.CARD_COUNT))
@@ -96,6 +105,7 @@ func start_match() -> bool:
 	_round.start(_roster.size(), deck)
 	_round_id += 1
 	_round_number += 1
+	boss.start_round(_round_number)
 	_round_started = Time.get_ticks_msec()
 	_turn_started = _round_started
 	_finished_at = 0
@@ -429,6 +439,8 @@ func difficulty() -> int:
 func _wants_shuffle(seat: int) -> bool:
 	if _rule() == "no_shuffle":
 		return false
+	if boss.storm(seat, _round.hand_for(seat).size()):
+		return true
 	match difficulty():
 		Difficulty.EASY:
 			return false
@@ -484,7 +496,7 @@ func _aim_bot(round_id: int, turn: int, seat: int) -> void:
 	if not _still_turn(round_id, turn, seat):
 		return
 	# Bots choose a slot using only the public hand size.
-	var slot := _rng.randi_range(0, _view.hand_sizes[_view.target_seat] - 1)
+	var slot: int = boss.peek(seat, _view.target_seat, _rng.randi_range(0, _view.hand_sizes[_view.target_seat] - 1), _round, _rng)
 	_view.aim_slot = slot
 	# You may see which of your own cards a bot is reaching for.
 	_view.aim_card = _round.card_at_slot(slot) if _view.target_seat == 0 else Round.INVALID_CARD

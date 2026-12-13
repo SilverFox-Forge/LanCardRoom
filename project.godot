@@ -3,8 +3,8 @@ config_version=5
 [application]
 
 config/name="LAN Card Room"
-config/version="0.1.5"
-config/icon="res://assets/app_icon.png"
+config/version="0.1.6"
+config/icon="res://assets/lcr_icon.png"
 run/main_scene="res://main_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 

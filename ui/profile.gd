@@ -5,7 +5,7 @@ extends RefCounted
 const SaveData = preload("res://ui/save_data.gd")
 const DEFAULT_FACE := 0
 const STAT_KEYS := ["games", "safe", "joker", "first"]
-const MODES := ["solo", "daily", "lan", "eights", "fish"]
+const MODES := ["solo", "daily", "lan", "eights", "fish", "murlan"]
 
 
 ## True once the welcome screen has been completed. The LAN screen may have
@@ -57,6 +57,16 @@ static func stats(mode := "") -> Dictionary:
 	for key: String in STAT_KEYS:
 		totals[key] = 0
 		for each: String in (MODES if mode.is_empty() else [mode]):
+			totals[key] += int(SaveData.value("stats", "%s_%s" % [each, key], 0))
+	return totals
+
+
+## Like stats(), summed over several modes (Old Maid is ["solo", "daily", "lan"]).
+static func stats_of(modes: Array) -> Dictionary:
+	var totals := {}
+	for key: String in STAT_KEYS:
+		totals[key] = 0
+		for each: String in modes:
 			totals[key] += int(SaveData.value("stats", "%s_%s" % [each, key], 0))
 	return totals
 

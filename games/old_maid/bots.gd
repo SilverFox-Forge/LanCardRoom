@@ -5,6 +5,7 @@ extends RefCounted
 
 const Scoreboard = preload("res://network/scoreboard.gd")
 const Levels = preload("res://games/old_maid/levels.gd")
+const Friends = preload("res://ui/friends.gd")
 
 ## face 0 is the player's fox and is never a bot.
 const CAST := {
@@ -88,6 +89,7 @@ const LINES := {
 	"safe": ["Safe and sound!", "I'm out!", "Phew, made it!", "Bye, cards!"],
 	"lose": ["Oh no… the Joker!", "Not again!", "Hmph. Next time!", "Who gave me this?"],
 	"tease": ["Hee hee, the Joker!", "Better luck next time!", "Ha! Gotcha!", "Oops, that's yours!"],
+	"cheer": ["Go, friend, go!", "You've got this!", "I'm rooting for you!", "Nice one, pal!", "Show them how it's done!"],
 }
 const OWN_LINES := {
 	"Clover": ["Hop hop, hooray!", "Spectacles never lie!"],
@@ -116,8 +118,11 @@ const OWN_LINES := {
 }
 
 
-## A line for moment ("pair", "safe", "lose", "tease"), sometimes the bot's own.
+## A line for moment ("pair", "safe", "lose", "tease", "cheer"), sometimes the bot's own.
+## A friend of the player (see ui/friends.gd) now and then cheers instead of teasing or gloating.
 static func line(bot: String, moment: String) -> String:
+	if moment in ["tease", "pair"] and Friends.is_friend(bot) and randf() < 0.4:
+		return line(bot, "cheer")
 	if bot == BOSS and moment in ["pair", "safe", "tease"] and randf() < 0.45:
 		return BOSS_LINES[randi_range(0, BOSS_LINES.size() - 1)]
 	if moment in ["pair", "safe"] and OWN_LINES.has(bot) and randf() < 0.4:

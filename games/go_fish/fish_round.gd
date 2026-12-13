@@ -13,6 +13,10 @@ extends RefCounted
 ## - Whenever a hand empties, that player draws 1 card from the pond. With the pond
 ##   empty they are out for the rest of the round.
 ## - The round ends when all 13 books are made. Most books wins; ties share the win.
+## Journey options (solo levels only, set in `options` before start; LAN leaves it empty):
+## - "deal": int, cards dealt to each player instead of 7/5.
+## - "lucky": a lucky catch (the fished card has the asked rank) also draws one bonus card.
+## - "race": int, the round ends as soon as one player has that many books.
 ## Card IDs are suit * 13 + rank (suits: clubs, diamonds, hearts, spades; rank 0 = Ace).
 ## public_state() never contains a card ID: only counts, books and the ask log.
 
@@ -23,6 +27,9 @@ const RANK_COUNT := 13
 const NO_SEAT := -1
 const INVALID_CARD := -1
 const LOG_SIZE := 6
+
+## Rule twists, see the header.
+var options := {}
 
 var _hands: Array[Array] = []
 var _pond: Array[int] = []  ## index 0 is the top of the pond
@@ -75,7 +82,7 @@ func start(player_count: int, ordered_deck: Array[int] = [], first_seat := 0) ->
 		var books: Array[int] = []
 		_books.append(books)
 	var index := 0
-	for lap in range(hand_size_for(player_count)):
+	for lap in range(int(options.get("deal", hand_size_for(player_count)))):
 		for seat in range(player_count):
 			_hands[seat].append(deck[index])
 			index += 1
@@ -128,10 +135,16 @@ func ask(seat: int, turn: int, target: int, rank: int) -> bool:
 		entry.again = entry.lucky
 		if _book_if_complete(seat, rank_of(card)):
 			entry.books.append([seat, rank_of(card)])
+		if entry.lucky and options.get("lucky", false) and not _pond.is_empty():
+			var bonus: int = _pond.pop_front()
+			_hands[seat].append(bonus)
+			entry.bonus = true
+			if _book_if_complete(seat, rank_of(bonus)):
+				entry.books.append([seat, rank_of(bonus)])
 	entry.refills = _refill_empty_hands()
 	_moves += 1
 	_turn += 1
-	if _book_total() >= RANK_COUNT:
+	if _book_total() >= RANK_COUNT or _race_won():
 		_finish()
 	else:
 		for each in range(_hands.size()):
@@ -237,7 +250,31 @@ func public_state() -> Dictionary:
 		"last_action": _last.duplicate(true), "log": _log.duplicate(true), "out_seats": out,
 		"winner_seat": _winners[0] if not _winners.is_empty() else NO_SEAT,
 		"winner_seats": _winners.duplicate(), "finish_order": _places.duplicate(),
+		"race_goal": int(options.get("race", 0)),
 	}
+
+
+## Boss trick (solo journeys, fish_boss.gd): seat takes the turn again right away.
+func boss_turn(seat: int) -> bool:
+	if not is_running() or seat < 0 or seat >= _hands.size() or _hands[seat].is_empty():
+		return false
+	_active = seat
+	_turn += 1
+	_last.again = true
+	return true
+
+
+## Boss trick: seat fishes one extra card from the pond (and books it if it completes one).
+func boss_fish(seat: int) -> bool:
+	if not is_running() or _pond.is_empty() or seat < 0 or seat >= _hands.size():
+		return false
+	var card: int = _pond.pop_front()
+	_hands[seat].append(card)
+	if _book_if_complete(seat, rank_of(card)):
+		_last.books.append([seat, rank_of(card)])
+		if _book_total() >= RANK_COUNT or _race_won():
+			_finish()
+	return true
 
 
 func _set_active(from_seat: int) -> void:
@@ -268,6 +305,11 @@ func _refill_empty_hands() -> Array:
 			_hands[seat].append(_pond.pop_front())
 			drew.append(seat)
 	return drew
+
+
+func _race_won() -> bool:
+	var goal := int(options.get("race", 0))
+	return goal > 0 and _books.any(func(books: Array) -> bool: return books.size() >= goal)
 
 
 func _book_total() -> int:

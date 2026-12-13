@@ -77,7 +77,7 @@ static func fill_themes(row: HBoxContainer, on_pick: Callable) -> void:
 		thumb.modulate = Color.WHITE if open else Color(0.4, 0.4, 0.45)
 		slot.add_child(thumb)
 		if not open:
-			var need := Style.label("🔒\n★ %d" % Themes.stars_needed(index), 14)
+			var need := Style.label("🔒\n%s" % Themes.lock_text(index), 14)
 			need.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			need.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			need.position = Vector2(8, 8)

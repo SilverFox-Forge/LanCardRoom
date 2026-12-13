@@ -12,9 +12,22 @@ const BACKS := [
 	"res://games/old_maid/art/back_4.png",
 	"res://games/old_maid/art/back_5.png",
 	"res://games/old_maid/art/back_6.png",
+	"res://assets/shop/back_dragon.png",
+	"res://assets/shop/back_koi.png",
+	"res://assets/shop/back_sunflower.png",
+	"res://assets/shop/back_star.png",
+	"res://assets/shop/back_cherry.png",
+	"res://assets/shop/back_diamond.png",
+	"res://assets/event/back_christmas.png",
+	"res://assets/event/back_snowman.png",
 ]
-const BACK_NAMES := ["Clover", "Acorn", "Blossom", "Toadstool", "Moonlight", "Crown"]
+const BACK_NAMES := ["Clover", "Acorn", "Blossom", "Toadstool", "Moonlight", "Crown",
+	"Dragon", "Koi", "Sunflower", "Star", "Cherry", "Diamond", "Gingerbread", "Snowman"]
 const STARS_PER_BACK := 10
+## Only the first STAR_BACKS backs unlock with stars; the rest are shop-only.
+const STAR_BACKS := 6
+## Backs from this index on come from the Winter Festival (ui/event.gd): never sold in the shop.
+const EVENT_FROM := 12
 static var _back_textures := {}
 const RANKS := ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
 const RANK_NAMES := ["Aces", "2s", "3s", "4s", "5s", "6s", "7s", "8s", "9s", "10s", "Jacks", "Queens", "Kings"]
@@ -53,8 +66,8 @@ static func back(dimensions: Vector2, design := -1) -> Control:
 	return holder
 
 
-## Backs whose art is in this build.
-static func back_count() -> int:
+## Backs whose art is in this build, shop-only ones included.
+static func total_backs() -> int:
 	var count := 0
 	for path: String in BACKS:
 		if not ResourceLoader.exists(path):
@@ -63,13 +76,25 @@ static func back_count() -> int:
 	return count
 
 
+## Backs that stars can unlock (the shop-only ones are not counted).
+static func back_count() -> int:
+	return mini(total_backs(), STAR_BACKS)
+
+
 static func unlocked_backs() -> int:
 	return clampi(1 + floori(SaveData.total_stars() / float(STARS_PER_BACK)), 1, back_count())
 
 
+## What a locked back needs: stars for the first STAR_BACKS, otherwise the shop.
+static func lock_text(index: int) -> String:
+	if index >= EVENT_FROM:
+		return "Winter Festival"
+	return "★ %d" % (index * STARS_PER_BACK) if index < STAR_BACKS else "Shop"
+
+
 ## A back is yours when stars unlocked it or you bought it in the shop.
 static func owns_back(index: int) -> bool:
-	if index < 0 or index >= back_count():
+	if index < 0 or index >= total_backs():
 		return false
 	return index < unlocked_backs() or bool(SaveData.value("shop", "back_%d" % index, false))
 
@@ -81,7 +106,7 @@ static func chosen_back() -> int:
 
 
 static func back_texture(design := -1) -> Texture2D:
-	var index := chosen_back() if design < 0 else clampi(design, 0, back_count() - 1)
+	var index := chosen_back() if design < 0 else clampi(design, 0, total_backs() - 1)
 	if not _back_textures.has(index):
 		_back_textures[index] = load(BACKS[index])
 	return _back_textures[index]

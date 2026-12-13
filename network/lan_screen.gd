@@ -5,6 +5,7 @@ const Scoreboard = preload("res://network/scoreboard.gd")
 const Table = preload("res://network/lan_table.gd")
 const EightsTable = preload("res://games/crazy_eights/eights_table.gd")
 const FishTable = preload("res://games/go_fish/fish_table.gd")
+const MurlanTable = preload("res://games/murlan/murlan_table.gd")
 const Podium = preload("res://network/podium.gd")
 const RoomCode = preload("res://network/room_code.gd")
 const SaveData = preload("res://ui/save_data.gd")
@@ -29,6 +30,7 @@ var _scroll := ScrollContainer.new()
 var _table := Table.new()
 var _eights := EightsTable.new()
 var _fish := FishTable.new()
+var _murlan := MurlanTable.new()
 var _podium := Podium.new()
 var _finder := Discovery.new()
 var _rooms_box := VBoxContainer.new()
@@ -36,6 +38,7 @@ var _searching: Label
 
 
 func _ready() -> void:
+	preload("res://ui/table_zoom.gd").apply(self)
 	_panel.add_theme_stylebox_override("panel", Style.trim(Style.MENU_PANEL, Style.MENU_EDGE, 20, 20))
 	add_child(_panel)
 	var shell := VBoxContainer.new()
@@ -107,7 +110,7 @@ func _ready() -> void:
 	_eights.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_eights.leave_pressed.connect(_exit_room)
 	_eights.hide()
-	for extra: Control in [_fish]:
+	for extra: Control in [_fish, _murlan]:
 		extra.session = LanLobby
 		extra.set_as_top_level(true)
 		add_child(extra)
@@ -155,6 +158,7 @@ func _refresh() -> void:
 	_table.show_match(state if game == "old_maid" else {})
 	_eights.show_match(state if game == "eights" else {})
 	_fish.show_match(state if game == "fish" else {})
+	_murlan.show_match(state if game == "murlan" else {})
 	_panel.visible = state.is_empty()
 	if not state.is_empty():
 		return
@@ -243,6 +247,9 @@ func _show_lobby() -> void:
 	if LanLobby.is_hosting():
 		_body.add_child(Lobby.join_card(LanLobby.best_address(), LanLobby.room_code(), LanLobby.host_addresses()))
 	_body.add_child(Lobby.game_choice(game, LanLobby.is_hosting(), _choose_game))
+	var teams: Control = preload("res://network/team_room.gd").room_row(LanLobby)
+	if teams != null:
+		_body.add_child(teams)
 	var watching := roster.filter(func(player: Dictionary) -> bool: return player.get("watching", false)).size()
 	var seated := roster.size() - watching
 	var heading := "Players  %d / %d" % [seated, LanLobby.MAX_PLAYERS]

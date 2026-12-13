@@ -32,6 +32,7 @@ static func claim() -> Dictionary:
 		reward.booster = Boosters.KINDS.pick_random()
 		Boosters.add(reward.booster)
 	Coins.add(reward.coins)
+	reward.candy = load("res://ui/event.gd").chest_bonus()
 	return reward
 
 
@@ -79,6 +80,8 @@ static func popup(parent: Control, on_closed := Callable()) -> Control:
 			var lines := ["+%d coins" % int(reward.get("coins", 0))]
 			if String(reward.get("booster", "")) != "":
 				lines.append(Boosters.gift_text(reward.booster) + " booster")
+			if int(reward.get("candy", 0)) > 0:
+				lines.append("+%d 🍬 candy canes" % int(reward.candy))
 			lines.append("Day %d in a row 🔥" % int(reward.get("streak", 1)))
 			info.text = "\n".join(lines)
 			info.add_theme_color_override("font_color", Style.SAFE)

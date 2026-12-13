@@ -50,7 +50,10 @@ func _row(rank: int, entry: Dictionary) -> PanelContainer:
 	place.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	place.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(place)
-	line.add_child(Scoreboard.round_portrait(int(entry.face), 40.0))
+	var face := Scoreboard.round_portrait(int(entry.face), 40.0)
+	if you:
+		preload("res://ui/frames.gd").decorate(face, 40.0)
+	line.add_child(face)
 	var name := Style.label(("%s (you)" % entry.name) if you else String(entry.name), 18, Style.CREAM)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name.size_flags_vertical = Control.SIZE_SHRINK_CENTER

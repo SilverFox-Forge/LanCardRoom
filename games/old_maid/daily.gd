@@ -34,6 +34,11 @@ static func streak() -> int:
 	return int(SaveData.value("daily", "streak", 0))
 
 
+## The longest streak ever kept (at least the current one).
+static func best_streak() -> int:
+	return maxi(int(SaveData.value("daily", "best", 0)), streak())
+
+
 ## Record a finished challenge. Returns true when today's best improved.
 static func record(stars: int) -> bool:
 	var date := today()
@@ -41,6 +46,7 @@ static func record(stars: int) -> bool:
 	if last != date:
 		var run := streak() + 1 if last == _yesterday() else 1
 		SaveData.store("daily", "streak", run)
+		SaveData.store("daily", "best", maxi(run, best_streak()))
 		SaveData.store("daily", "last", date)
 	var improved := stars > stars_on(date)
 	if improved:

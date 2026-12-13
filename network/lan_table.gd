@@ -104,6 +104,7 @@ func show_match(view: Dictionary) -> void:
 	_wiggle_arranged(prev, view)
 	if _score_overlay.visible:
 		_score_overlay.refresh(session, _view)
+	preload("res://ui/table_celebrate.gd").check(self, view, "maid")
 
 
 func _process(_delta: float) -> void:
@@ -254,6 +255,7 @@ func _add_seat(seat: int, center: Vector2) -> void:
 	rim.add_theme_stylebox_override("panel", rim_style)
 	rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(rim)
+	preload("res://ui/seat_dress.gd").seat(rim, 64.0, seat == _view.your_seat)
 	var portrait := TextureRect.new()
 	var faces: Array = _view.get("seat_faces", [])
 	portrait.texture = Scoreboard.portrait_texture(faces[seat] if seat < faces.size() else seat)

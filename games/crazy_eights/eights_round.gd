@@ -13,6 +13,10 @@ extends RefCounted
 ## - First to empty their hand wins the round. Everyone else scores penalty points:
 ##   8 = 50, K/Q/J = 10, A = 1, other cards face value.
 ## - If nobody can draw or play, the round is blocked: the lowest penalty wins.
+## Journey options (solo levels only, set in `options` before start; LAN leaves it empty):
+## - "deal": int, cards dealt to each player instead of 7/5.
+## - "draw2": playing a 2 makes the next player draw 2 unless they answer with a 2 (they stack).
+## - "skip_queens": playing a Queen skips the next player (with 2 players you go again).
 ## Card IDs are suit * 13 + rank (suits: clubs, diamonds, hearts, spades; rank 0 = Ace).
 ## public_state() never contains a hand while the round is running.
 
@@ -22,6 +26,11 @@ const CARD_COUNT := 52
 const EIGHT := 7
 const NO_SEAT := -1
 const INVALID_CARD := -1
+const QUEEN := 11
+const TWO := 1
+
+## Rule twists, see the header. Read when the round starts and while it runs.
+var options := {}
 
 var _hands: Array[Array] = []
 var _draw: Array[int] = []  ## index 0 is the top of the draw pile
@@ -38,6 +47,7 @@ var _last: Dictionary = {}
 var _penalties: Array[int] = []
 var _places: Array[int] = []
 var _revealed: Array = []
+var _pending := 0  ## cards the next player must draw (draw2 option)
 
 
 static func suit_of(card: int) -> int:
@@ -89,11 +99,12 @@ func start(player_count: int, ordered_deck: Array[int] = [], first_seat := 0) ->
 	_moves = 0
 	_stalled = 0
 	_drew = INVALID_CARD
+	_pending = 0
 	for seat in range(player_count):
 		var hand: Array[int] = []
 		_hands.append(hand)
 	var index := 0
-	for lap in range(hand_size_for(player_count)):
+	for lap in range(int(options.get("deal", hand_size_for(player_count)))):
 		for seat in range(player_count):
 			_hands[seat].append(deck[index])
 			index += 1
@@ -121,6 +132,8 @@ func play(seat: int, turn: int, card: int, chosen_suit := 0) -> bool:
 		return false
 	if not is_playable(card, _discard[-1], _suit):
 		return false
+	if _pending > 0 and rank_of(card) != TWO:
+		return false
 	var eight := rank_of(card) == EIGHT
 	if eight and (chosen_suit < 0 or chosen_suit > 3):
 		return false
@@ -130,10 +143,16 @@ func play(seat: int, turn: int, card: int, chosen_suit := 0) -> bool:
 	_stalled = 0
 	_moves += 1
 	_last = {"seat": seat, "kind": "play", "card": card, "suit": _suit}
+	if options.get("draw2", false) and rank_of(card) == TWO:
+		_pending += 2
+	var skip: bool = options.get("skip_queens", false) and rank_of(card) == QUEEN
 	if _hands[seat].is_empty():
 		_finish(seat, false)
 	else:
 		_advance()
+		if skip:
+			_last.skipped = _active
+			_advance()
 	return true
 
 
@@ -141,6 +160,8 @@ func play(seat: int, turn: int, card: int, chosen_suit := 0) -> bool:
 func draw(seat: int, turn: int) -> int:
 	if not can_draw(seat) or turn != _turn:
 		return INVALID_CARD
+	if _pending > 0:
+		return _draw_penalty(seat)
 	if _draw.is_empty():
 		_refill()
 	var card: int = _draw.pop_front()
@@ -154,6 +175,7 @@ func draw(seat: int, turn: int) -> int:
 func pass_turn(seat: int, turn: int) -> bool:
 	if not can_pass(seat) or turn != _turn:
 		return false
+	_pending = 0
 	var stuck := not _draw_available() and legal_cards(seat).is_empty()
 	_stalled = _stalled + 1 if stuck else 0
 	_moves += 1
@@ -187,7 +209,8 @@ func legal_cards(seat: int) -> Array[int]:
 	if seat != _active:
 		return cards
 	for card: int in _hands[seat]:
-		if (_drew == INVALID_CARD or card == _drew) and is_playable(card, _discard[-1], _suit):
+		if (_drew == INVALID_CARD or card == _drew) and is_playable(card, _discard[-1], _suit) \
+				and (_pending == 0 or rank_of(card) == TWO):
 			cards.append(card)
 	return cards
 
@@ -214,8 +237,57 @@ func public_state() -> Dictionary:
 		"turn": _turn, "moves": _moves, "winner_seat": _winner, "has_drawn": _drew != INVALID_CARD,
 		"last_action": _last.duplicate(), "blocked": _blocked,
 		"penalties": _penalties.duplicate(), "finish_order": _places.duplicate(),
-		"revealed_hands": _revealed.duplicate(true),
+		"revealed_hands": _revealed.duplicate(true), "pending_draw": _pending,
 	}
+
+
+## Boss trick (solo journeys, eights_boss.gd): play any card as if it were an 8.
+func play_wild(seat: int, turn: int, card: int, chosen_suit: int) -> bool:
+	if not _valid(seat, turn) or not _hands[seat].has(card) or _drew != INVALID_CARD or _pending > 0:
+		return false
+	if chosen_suit < 0 or chosen_suit > 3:
+		return false
+	_hands[seat].erase(card)
+	_discard.append(card)
+	_suit = chosen_suit
+	_stalled = 0
+	_moves += 1
+	_last = {"seat": seat, "kind": "play", "card": card, "suit": _suit, "wild": true}
+	if _hands[seat].is_empty():
+		_finish(seat, false)
+	else:
+		_advance()
+	return true
+
+
+## Boss trick: seat takes count cards from the draw pile without using a turn. Returns how many.
+func boss_draw(seat: int, count: int) -> int:
+	var taken := 0
+	if _active == NO_SEAT or seat < 0 or seat >= _hands.size():
+		return 0
+	while taken < count and _draw_available():
+		if _draw.is_empty():
+			_refill()
+		_hands[seat].append(_draw.pop_front())
+		taken += 1
+	return taken
+
+
+## Draw the stacked penalty cards at once and end the turn. Returns the last card drawn.
+func _draw_penalty(seat: int) -> int:
+	var taken := 0
+	var card := INVALID_CARD
+	while taken < _pending and _draw_available():
+		if _draw.is_empty():
+			_refill()
+		card = _draw.pop_front()
+		_hands[seat].append(card)
+		taken += 1
+	_pending = 0
+	_moves += 1
+	_last = {"seat": seat, "kind": "draw", "count": taken, "forced": true}
+	_advance()
+	return card
 
 
 func _valid(seat: int, turn: int) -> bool:

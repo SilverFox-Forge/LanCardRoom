@@ -21,6 +21,7 @@ func _ready() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(minf(520.0, get_viewport_rect().size.x - 32.0), minf(470.0, get_viewport_rect().size.y - 32.0))
 	panel.add_child(scroll)
+	preload("res://ui/touch_scroll.gd").attach(scroll)
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 10)

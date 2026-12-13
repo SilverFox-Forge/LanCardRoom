@@ -11,7 +11,8 @@ const CardArt = preload("res://games/old_maid/card_art.gd")
 const Solo = preload("res://games/old_maid/solo_round.gd")
 const Difficulty = preload("res://games/bot_difficulty.gd")
 const MENU := "res://main_menu.tscn"
-const MODES := [["All", ""], ["Solo", "solo"], ["Daily", "daily"], ["LAN", "lan"]]
+const TouchScroll = preload("res://ui/touch_scroll.gd")
+const MODES := [["All", ""], ["Solo", "solo"], ["Daily", "daily"], ["LAN", "lan"], ["Eights", "eights"], ["Fish", "fish"], ["Murlan", "murlan"]]
 const STAT_ROWS := [["Games played", "games"], ["Times safe", "safe"], ["Kept the Joker", "joker"], ["First out", "first"]]
 
 var _body := VBoxContainer.new()
@@ -54,6 +55,7 @@ func _ready() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	frame.add_child(scroll)
+	TouchScroll.attach(scroll)
 	var center := HBoxContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(center)
@@ -112,6 +114,7 @@ func _build_card_backs() -> void:
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size.y = 148
 	box.add_child(scroll)
+	TouchScroll.attach(scroll, false)
 	_backs.add_theme_constant_override("separation", 12)
 	scroll.add_child(_backs)
 	_fill_backs()
@@ -122,7 +125,7 @@ func _fill_backs() -> void:
 	for child in _backs.get_children():
 		child.queue_free()
 	var chosen := CardArt.chosen_back()
-	for index in range(CardArt.back_count()):
+	for index in range(CardArt.total_backs()):
 		var open := CardArt.owns_back(index)
 		var item := VBoxContainer.new()
 		item.add_theme_constant_override("separation", 3)
@@ -142,7 +145,7 @@ func _fill_backs() -> void:
 		card.modulate = Color.WHITE if open else Color(0.45, 0.45, 0.5)
 		slot.add_child(card)
 		if not open:
-			var need := Style.label("🔒\n★ %d" % (index * CardArt.STARS_PER_BACK), 14, Style.CREAM)
+			var need := Style.label("🔒\n%s" % CardArt.lock_text(index), 14, Style.CREAM)
 			need.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			need.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			need.position = Vector2(8, 8)
@@ -173,6 +176,7 @@ func _build_themes() -> void:
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size.y = 128
 	box.add_child(scroll)
+	TouchScroll.attach(scroll, false)
 	_themes.add_theme_constant_override("separation", 10)
 	scroll.add_child(_themes)
 	Sections.fill_themes(_themes, _choose_theme)

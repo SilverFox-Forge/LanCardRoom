@@ -323,7 +323,7 @@ func _show_card(level: int) -> void:
 	faces.alignment = BoxContainer.ALIGNMENT_CENTER
 	faces.add_theme_constant_override("separation", 6)
 	body.add_child(faces)
-	var opponents := Bots.for_level(level, info.bots)
+	var opponents := preload("res://games/journey/boss_cast.gd").place("old_maid", level, Bots.for_level(level, info.bots))
 	for bot: String in opponents:
 		var face := Scoreboard.round_portrait(Bots.face(bot), 42)
 		face.tooltip_text = bot
@@ -332,6 +332,7 @@ func _show_card(level: int) -> void:
 	versus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	versus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(versus)
+	preload("res://games/journey/boss_note.gd").add_card_lines(body, "old_maid", level)
 
 	if info.rule != "normal":
 		var badge := Style.label("%s  —  %s" % [Levels.rule_badge(info.rule), Levels.rule_text(info.rule).split(": ")[1]], 16, Color("#bfe3ea"))

@@ -50,6 +50,7 @@ func setup(session: Node, view: Dictionary, card_size: Vector2, spacing: float) 
 		elif card == _selected_card:
 			lift(holder, face, Color(0.45, 0.9, 1.0, 0.9))
 		elif card == drawn:
+			preload("res://ui/card_flip.gd").reveal(face, "%d/%d" % [view.get("round_id", 0), card])
 			var shine := face.create_tween()
 			face.modulate = Color(1.25, 1.2, 0.85)
 			shine.tween_property(face, "modulate", Color.WHITE, 1.2)

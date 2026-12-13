@@ -29,6 +29,28 @@ static func record_stars(level: int, earned: int) -> bool:
 	return true
 
 
+## Stars for another game's journey, stored in the same "levels" section as "<game>_<level>"
+## (Old Maid keeps its bare level numbers), so total_stars() counts every journey.
+static func game_stars(game: String, level: int) -> int:
+	return int(value("levels", "%s_%d" % [game, level], 0))
+
+
+static func record_game_stars(game: String, level: int, earned: int) -> bool:
+	if earned <= game_stars(game, level):
+		return false
+	store("levels", "%s_%d" % [game, level], earned)
+	load("res://ui/achievements.gd").check_all()
+	return true
+
+
+## The first level of a game's journey without stars.
+static func next_game_level(game: String, level_count: int) -> int:
+	for level in range(1, level_count + 1):
+		if game_stars(game, level) == 0:
+			return level
+	return level_count
+
+
 static func total_stars() -> int:
 	var total := 0
 	var file := _load()

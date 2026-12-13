@@ -31,6 +31,7 @@ static var start_daily := false
 
 
 func _ready() -> void:
+	preload("res://ui/table_zoom.gd").apply(self)
 	add_child(_session)
 	_map.name = "LevelMap"
 	add_child(_map)
@@ -73,6 +74,12 @@ func _ready() -> void:
 	_banner.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_banner.hide()
 
+	# The boss bubble: intro line and every trick as it fires (boss levels only).
+	var boss_note: Control = preload("res://games/journey/boss_note.gd").new()
+	boss_note.set("session", _session)
+	add_child(boss_note)
+	boss_note.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	_result.color = Style.SHADE
 	add_child(_result)
 	_result.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -114,6 +121,7 @@ func _refresh() -> void:
 		var safe: bool = view.loser_seat != view.your_seat
 		var mode := "daily" if view.get("daily", false) else "solo"
 		Profile.record_game(mode, safe, Array(view.finish_order).find(view.your_seat) + 1 if safe else 0)
+		preload("res://ui/friends.gd").record_round(_session.players(), safe)
 	if _session.level.is_empty():
 		return
 	if _shown_round == view.round_id:

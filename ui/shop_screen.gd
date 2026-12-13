@@ -8,6 +8,8 @@ const Frame = preload("res://ui/page_frame.gd")
 const SaveData = preload("res://ui/save_data.gd")
 const CardArt = preload("res://games/old_maid/card_art.gd")
 const Themes = preload("res://ui/themes.gd")
+const Profile = preload("res://ui/profile.gd")
+const Frames = preload("res://ui/frames.gd")
 const Boosters = preload("res://games/old_maid/boosters.gd")
 const MENU := "res://main_menu.tscn"
 const BOOSTER_PRICE := 40
@@ -17,11 +19,20 @@ var _body: VBoxContainer
 var _coins: Label
 
 
+## The first six backs and four themes keep their old prices; the shop-only ones cost more.
+const NEW_BACK_PRICES := [300, 350, 400, 400, 450, 500]
+const NEW_THEME_PRICES := [700, 750, 850, 900]
+
+
 static func back_price(index: int) -> int:
+	if index >= CardArt.STAR_BACKS:
+		return NEW_BACK_PRICES[mini(index - CardArt.STAR_BACKS, NEW_BACK_PRICES.size() - 1)]
 	return 100 + 60 * index
 
 
 static func theme_price(index: int) -> int:
+	if index >= Themes.STAR_THEMES:
+		return NEW_THEME_PRICES[mini(index - Themes.STAR_THEMES, NEW_THEME_PRICES.size() - 1)]
 	return 250 * index
 
 
@@ -38,6 +49,7 @@ func _build() -> void:
 	_coins.text = Coins.text(Coins.balance())
 	_build_backs()
 	_build_themes()
+	_build_frames()
 	_build_boosters()
 	_body.add_child(Style.label("Earn coins by finishing any game. The daily challenge pays most.", 14, Style.SOFT_GOLD))
 
@@ -48,7 +60,7 @@ func _build_backs() -> void:
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 10)
 	box.add_child(row)
-	for index in range(CardArt.back_count()):
+	for index in range(mini(CardArt.total_backs(), CardArt.EVENT_FROM)):
 		var art := CardArt.back(Vector2(64, 96), index)
 		art.custom_minimum_size = Vector2(64, 96)
 		var owned := CardArt.owns_back(index)
@@ -63,7 +75,7 @@ func _build_themes() -> void:
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 10)
 	box.add_child(row)
-	for index in range(Themes.count()):
+	for index in range(mini(Themes.count(), Themes.EVENT_FROM)):
 		var thumb := TextureRect.new()
 		thumb.texture = Themes.texture(index)
 		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -73,6 +85,31 @@ func _build_themes() -> void:
 		var used := owned and Themes.chosen() == index
 		row.add_child(_item(thumb, Themes.theme_name(index), owned, used, theme_price(index),
 			_buy.bind("theme_%d" % index, theme_price(index)), _use.bind("table_theme", index)))
+
+
+func _build_frames() -> void:
+	if Frames.count() == 0:
+		return
+	var box := Frame.section(_body, "Avatar frames", "Shown around your portrait on the menu, profile and league.")
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("v_separation", 10)
+	box.add_child(row)
+	var plain: Control = preload("res://network/scoreboard.gd").round_portrait(Profile.face(), 56.0)
+	row.add_child(_item(plain, "None", true, Frames.chosen() == -1, 0, Callable(), _use_frame.bind(-1)))
+	for index in range(Frames.count()):
+		var portrait: Control = preload("res://network/scoreboard.gd").round_portrait(Profile.face(), 56.0)
+		Frames.decorate(portrait, 56.0, index)
+		var owned := Frames.owns(index)
+		var used := owned and Frames.chosen() == index
+		row.add_child(_item(portrait, Frames.frame_name(index), owned, used, Frames.price(index),
+			_buy.bind("frame_%d" % index, Frames.price(index)), _use_frame.bind(index)))
+
+
+func _use_frame(index: int) -> void:
+	Frames.choose(index)
+	Sfx.play("tap")
+	_build()
 
 
 func _build_boosters() -> void:
@@ -122,6 +159,7 @@ func _buy(key: String, price: int) -> void:
 		return
 	SaveData.store("shop", key, true)
 	Sfx.play("unlock")
+	load("res://ui/album.gd").check_rewards()
 	load("res://ui/achievements.gd").check_all()
 	_build()
 

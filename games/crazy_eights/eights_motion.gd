@@ -35,6 +35,10 @@ func animate_move(prev: Dictionary, view: Dictionary, points: Dictionary, card_s
 				fx.bubble(seat, "Eight! %s" % SUITS[action.suit], spot, true)
 			elif view.hand_sizes[seat] == 1:
 				fx.bubble(seat, "Last card!", spot, true)
+			if action.has("skipped"):
+				fx.bubble(action.skipped, "Skipped!", Hud.bubble_point(view, action.skipped, points, hand), true)
+			elif Rules.rank_of(card) == Rules.TWO and view.get("pending_draw", 0) > 0:
+				fx.bubble(seat, "Draw %d!" % view.pending_draw, spot, true)
 			if view.winner_seat == Rules.NO_SEAT and view.hand_sizes[seat] == 1 and eight:
 				fx.bubble("last", "Last card!", spot + Vector2(0, -38), true)
 		"draw":
@@ -42,6 +46,8 @@ func animate_move(prev: Dictionary, view: Dictionary, points: Dictionary, card_s
 			var flyer := CardArt.face(view.drawn_card, card_size) if face_up else CardArt.back(card_size)
 			fly(flyer, points.draw_pile, origin, 0.0)
 			_sfx("card", 0.8)
+			if action.get("forced", false):
+				fx.bubble(seat, "+%d cards" % action.count, spot, false)
 		"pass":
 			fx.bubble(seat, "Pass", spot, false)
 			_sfx("tap", 0.8)

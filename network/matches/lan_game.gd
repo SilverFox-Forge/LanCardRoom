@@ -12,6 +12,11 @@ func min_players() -> int:
 	return 2
 
 
+## The most seats a round may have; anyone beyond them watches.
+func max_players() -> int:
+	return 6
+
+
 ## Deal a fresh round for seat_count seats. first_seat is a hint for games that rotate the opener.
 func start(_seat_count: int, _first_seat: int) -> bool:
 	return false

@@ -39,6 +39,8 @@ var leave_button_text := "Leave"
 var lobby_button_text := "Lobby"
 ## Called by the secondary result button. Without it the session returns to its lobby.
 var result_menu := Callable()
+## True in a journey level: the screen shows its own result panel with stars.
+var level_mode := false
 
 var _view: Dictionary = {}
 var _pieces := Control.new()
@@ -131,6 +133,7 @@ func show_match(view: Dictionary) -> void:
 	_seen_asking = asking
 	if _score_overlay.visible:
 		_score_overlay.refresh(session, _view)
+	preload("res://ui/table_celebrate.gd").check(self, view, "fish")
 	if view.finished and _result_round != view.round_id:
 		_result_round = view.round_id
 		get_tree().create_timer(RESULT_PAUSE).timeout.connect(_show_result.bind(view.round_id))
@@ -221,6 +224,7 @@ func _add_seat(seat: int, pos: Vector2, small: bool) -> void:
 		pulse.tween_property(rim, "modulate", Color(1.15, 1.1, 0.9), 0.45)
 		pulse.tween_property(rim, "modulate", Color.WHITE, 0.45)
 	column.add_child(rim)
+	preload("res://ui/seat_dress.gd").seat(rim, diameter, you)
 	var cards: int = _view.hand_sizes[seat]
 	var who: String = "You" if you else _view.seat_names[seat]
 	var tag := Label.new()
@@ -416,6 +420,8 @@ func _add_hand() -> void:
 			var face := CardArt.face(group[slot], _card)
 			face.position = at
 			button.add_child(face)
+			if yours and group[slot] == _view.get("drawn_card", -1):
+				preload("res://ui/card_flip.gd").reveal(face, "%d/%d" % [_view.round_id, group[slot]])
 		if group.size() > 1:
 			var badge := Style.label("×%d" % group.size(), 13, Style.INK)
 			badge.add_theme_stylebox_override("normal", Style.trim(Style.GOLD, Color("#fff2b0"), 8, 1))
@@ -501,6 +507,8 @@ func _ask() -> void:
 
 
 func _show_result(round_id: int) -> void:
+	if level_mode:
+		return
 	if _view.get("round_id", -1) != round_id or not _view.finished:
 		return
 	var actions := []

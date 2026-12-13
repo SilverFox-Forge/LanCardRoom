@@ -4,7 +4,7 @@ extends RefCounted
 
 const Style = preload("res://ui/style.gd")
 const RoomCode = preload("res://network/room_code.gd")
-const GAMES := [["old_maid", "Old Maid", "Pass cards, dodge the Joker"], ["eights", "Crazy Eights", "Match suit or rank, 8s are wild"], ["fish", "Go Fish", "Ask for ranks, collect books of four"]]
+const GAMES := [["old_maid", "Old Maid", "Pass cards, dodge the Joker"], ["eights", "Crazy Eights", "Match suit or rank, 8s are wild"], ["fish", "Go Fish", "Ask for ranks, collect books of four"], ["murlan", "Murlan", "Beat the table with combos, 2-4 players"]]
 
 
 ## The host's best address in large type with the room code beside it.
@@ -61,8 +61,10 @@ static func game_choice(current: String, is_host: bool, on_choose: Callable) -> 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	box.add_child(Style.label("Choose the game", 16, Color("#bfe3ea")))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	var row := GridContainer.new()
+	row.columns = 2 if GAMES.size() > 3 else GAMES.size()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 8)
 	box.add_child(row)
 	for game: Array in GAMES:
 		var chosen: bool = game[0] == current

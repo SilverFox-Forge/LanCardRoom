@@ -11,13 +11,22 @@ const Bots = preload("res://games/old_maid/bots.gd")
 const Solo = preload("res://games/old_maid/solo_round.gd")
 const Difficulty = preload("res://games/bot_difficulty.gd")
 const Profile = preload("res://ui/profile.gd")
+const Levels = preload("res://games/crazy_eights/eights_levels.gd")
+const JourneyRun = preload("res://games/journey/journey_run.gd")
 const SaveData = preload("res://ui/save_data.gd")
+const EightsBoss = preload("res://games/crazy_eights/eights_boss.gd")
 const MAX_BOTS := 5
 ## Seconds a bot thinks, then holds its choice visibly before acting, by speed setting.
-const THINK_DELAYS := [1.6, 1.1, 0.55]
-const ACT_DELAYS := [1.0, 0.7, 0.35]
+const THINK_DELAYS := [2.2, 1.6, 0.9]
+const ACT_DELAYS := [1.3, 0.95, 0.5]
+
+## The journey level being played ({} in quick play), see eights_levels.gd.
+var level: Dictionary = {}
+## The boss of a boss level (eights_boss.gd); inert elsewhere.
+var boss: RefCounted = EightsBoss.new()
 
 var _round: Rules
+var _run: RefCounted
 var _roster: Array[Dictionary] = []
 var _view: Dictionary = {}
 var _round_id := 0
@@ -42,23 +51,72 @@ static func save_bots(count: int) -> void:
 func play(bot_count: int) -> bool:
 	if _running() or bot_count < 1 or bot_count > MAX_BOTS:
 		return false
-	var names := Bots.random(bot_count)
+	level = {}
+	boss = EightsBoss.new()
+	_run = null
+	return _seat(bot_count, Bots.random(bot_count)) and start_match()
+
+
+## Start a journey level from its config, Levels.def().info(number): bots, rounds, rule, options.
+func play_level(config: Dictionary) -> bool:
+	if _running():
+		return false
+	level = config.duplicate(true)
+	_run = JourneyRun.new(Levels.def(), level)
+	boss = EightsBoss.for_level(level.level)
+	return _seat(level.bots, Levels.def().opponents(level.level, level.bots)) and boss.seat_in(_roster) and start_match()
+
+
+## done: the level is decided. stars: 0 until done, and when failed. place: your place in the last round.
+func level_progress() -> Dictionary:
+	if _run == null:
+		return {}
+	var progress: Dictionary = _run.progress()
+	progress.detail = _detail(progress)
+	return progress
+
+
+func _seat(bot_count: int, names: Array) -> bool:
 	_roster.clear()
 	_roster.append(_player(0, "You", Profile.face()))
 	for index in range(bot_count):
 		_roster.append(_player(index + 1, names[index], Bots.face(names[index])))
 	_round_number = 0
-	return start_match()
+	return true
+
+
+func _detail(progress: Dictionary) -> String:
+	var places := ["first", "second", "third", "fourth", "fifth", "sixth"]
+	var text := "You emptied your hand first!" if progress.place == 1 else "You finished %s of %d." % [places[progress.place - 1], progress.players]
+	if progress.rounds > 1:
+		text += " Rounds won: %d of %d." % [progress.wins, progress.played]
+	return text
+
+
+func _options() -> Dictionary:
+	return level.get("options", {})
+
+
+func _skill() -> int:
+	return Difficulty.HARD if _options().get("hard", false) else Difficulty.current()
+
+
+## Speed levels make every bot play at the Fast pace.
+func _pace() -> int:
+	return Solo.SPEEDS.size() - 1 if _options().get("speed", false) else Solo.speed()
 
 
 func start_match() -> bool:
 	if _roster.size() < Rules.MIN_PLAYERS or _running():
 		return false
 	_round = Rules.new()
+	preload("res://ui/album.gd").meet(_roster)
+	_round.options = _options().duplicate()
 	var deck: Array[int] = []
 	_round.start(_roster.size(), deck, _round_number % _roster.size())
 	_round_id += 1
 	_round_number += 1
+	boss.start_round(_round_number)
 	_round_started = Time.get_ticks_msec()
 	_turn_started = _round_started
 	_finished_at = 0
@@ -143,6 +201,14 @@ func _publish() -> void:
 	_view.aim_card = Rules.INVALID_CARD
 	_view.aim_draw = false
 	_view.quip = {}
+	_view.round_over = _view.winner_seat != Rules.NO_SEAT
+	_view.rule = level.get("rule", "normal")
+	_view.rule_badge = Levels.def().rule_badge(_view.rule)
+	_view.rule_text = Levels.def().rule_text(_view.rule)
+	if not level.is_empty():
+		_view.level = level.level
+		_view.level_round = _run.played + (0 if _recorded else 1)
+		_view.level_rounds = level.rounds
 	if before.get("turn", -1) != _view.turn or before.get("round_id", -1) != _round_id:
 		_turn_started = Time.get_ticks_msec()
 	_learn(before)
@@ -154,6 +220,8 @@ func _publish() -> void:
 			for seat in range(_roster.size()):
 				_roster[seat].rounds += 1
 			_roster[winner].wins += 1
+			if _run != null:
+				_run.record(Array(_view.finish_order).find(0) + 1, _roster.size())
 			if winner > 0:
 				_view.quip = {"seat": winner, "text": Bots.line(_roster[winner].name, "safe")}
 	var round_id := _round_id
@@ -163,7 +231,7 @@ func _publish() -> void:
 	var seat: int = _view.active_seat
 	if seat > 0:
 		var follow_up: bool = _view.has_drawn
-		var think: float = THINK_DELAYS[Solo.speed()] * Bots.pace(_roster[seat].name) * (0.5 if follow_up else 1.0)
+		var think: float = THINK_DELAYS[_pace()] * Bots.pace(_roster[seat].name) * (0.5 if follow_up else 1.0)
 		_after(think, _bot_think.bind(round_id, _view.moves, seat))
 
 
@@ -171,7 +239,7 @@ func _publish() -> void:
 ## Uses only what every player sees: the suit in force before the move and the move itself.
 func _learn(before: Dictionary) -> void:
 	var last: Dictionary = _view.last_action
-	if last.is_empty() or before.is_empty() or before.get("round_id", -1) != _round_id or before.moves == _view.moves:
+	if last.is_empty() or last.get("forced", false) or before.is_empty() or before.get("round_id", -1) != _round_id or before.moves == _view.moves:
 		return
 	var seat: int = last.seat
 	if seat < 0 or seat >= _short.size():
@@ -192,13 +260,14 @@ func _bot_think(round_id: int, moves: int, seat: int) -> void:
 			threat = mini(threat, _view.hand_sizes[other])
 	var next := (seat + 1) % _roster.size()
 	var choice := Bot.decide(_round.hand_for(seat), _round.legal_cards(seat), _round.can_draw(seat),
-		_view.has_drawn, threat, Difficulty.current(), _short[next].duplicate())
+		_view.has_drawn, threat, _skill(), _short[next].duplicate())
+	choice = boss.think(seat, choice, _round)
 	if choice.action == "play":
 		_view.aim_card = choice.card
 	elif choice.action == "draw":
 		_view.aim_draw = true
 	match_changed.emit()
-	_after(ACT_DELAYS[Solo.speed()] * Bots.pace(_roster[seat].name), _bot_act.bind(round_id, moves, seat, choice))
+	_after(ACT_DELAYS[_pace()] * Bots.pace(_roster[seat].name), _bot_act.bind(round_id, moves, seat, choice))
 
 
 func _bot_act(round_id: int, moves: int, seat: int, choice: Dictionary) -> void:
@@ -211,12 +280,15 @@ func _bot_act(round_id: int, moves: int, seat: int, choice: Dictionary) -> void:
 			done = _round.play(seat, turn, choice.card, choice.suit)
 		"draw":
 			done = _round.draw(seat, turn) != Rules.INVALID_CARD
+		"wild":
+			done = boss.wild(_round, seat, turn, choice)
 		_:
 			done = _round.pass_turn(seat, turn)
 	if not done:
 		# Never leave a bot stuck: fall back to passing, or drawing.
 		done = _round.pass_turn(seat, turn) or _round.draw(seat, turn) != Rules.INVALID_CARD
 	if done:
+		boss.after_play(_round, seat, choice)
 		_publish()
 
 

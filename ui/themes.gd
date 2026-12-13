@@ -9,7 +9,16 @@ const THEMES := [
 	["Night Garden", "res://games/old_maid/art/table_night.png"],
 	["Autumn", "res://games/old_maid/art/table_autumn.png"],
 	["Winter", "res://games/old_maid/art/table_winter.png"],
+	["Beach", "res://assets/shop/table_beach.png"],
+	["Castle", "res://assets/shop/table_castle.png"],
+	["Candy", "res://assets/shop/table_candy.png"],
+	["Space", "res://assets/shop/table_space.png"],
+	["Christmas", "res://assets/event/table_christmas.png"],
 ]
+## Only the first STAR_THEMES themes unlock with stars; the rest are shop-only.
+const STAR_THEMES := 4
+## Themes from this index on come from the Winter Festival (ui/event.gd): never sold in the shop.
+const EVENT_FROM := 8
 static var _textures := {}
 
 
@@ -28,12 +37,19 @@ static func theme_name(index: int) -> String:
 
 
 static func unlocked() -> int:
-	return clampi(1 + floori(SaveData.total_stars() / float(STARS_PER_THEME)), 1, count())
+	return clampi(1 + floori(SaveData.total_stars() / float(STARS_PER_THEME)), 1, mini(count(), STAR_THEMES))
 
 
 ## Stars needed to unlock a theme.
 static func stars_needed(index: int) -> int:
 	return index * STARS_PER_THEME
+
+
+## What a locked theme needs: stars for the first STAR_THEMES, otherwise the shop.
+static func lock_text(index: int) -> String:
+	if index >= EVENT_FROM:
+		return "Winter Festival"
+	return "★ %d" % stars_needed(index) if index < STAR_THEMES else "Shop"
 
 
 ## A theme is yours when stars unlocked it or you bought it in the shop.
