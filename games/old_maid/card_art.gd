@@ -67,9 +67,17 @@ static func unlocked_backs() -> int:
 	return clampi(1 + floori(SaveData.total_stars() / float(STARS_PER_BACK)), 1, back_count())
 
 
-## The player's chosen back (prefs/card_back), limited to unlocked ones.
+## A back is yours when stars unlocked it or you bought it in the shop.
+static func owns_back(index: int) -> bool:
+	if index < 0 or index >= back_count():
+		return false
+	return index < unlocked_backs() or bool(SaveData.value("shop", "back_%d" % index, false))
+
+
+## The player's chosen back (prefs/card_back), if they own it.
 static func chosen_back() -> int:
-	return clampi(int(SaveData.value("prefs", "card_back", 0)), 0, unlocked_backs() - 1)
+	var pick := int(SaveData.value("prefs", "card_back", 0))
+	return pick if owns_back(pick) else 0
 
 
 static func back_texture(design := -1) -> Texture2D:

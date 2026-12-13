@@ -4,7 +4,7 @@ extends RefCounted
 
 const Style = preload("res://ui/style.gd")
 const RoomCode = preload("res://network/room_code.gd")
-const GAMES := [["old_maid", "Old Maid", "Pass cards, dodge the Joker"], ["eights", "Crazy Eights", "Match suit or rank, 8s are wild"]]
+const GAMES := [["old_maid", "Old Maid", "Pass cards, dodge the Joker"], ["eights", "Crazy Eights", "Match suit or rank, 8s are wild"], ["fish", "Go Fish", "Ask for ranks, collect books of four"]]
 
 
 ## The host's best address in large type with the room code beside it.

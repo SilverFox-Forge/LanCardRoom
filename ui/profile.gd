@@ -5,7 +5,7 @@ extends RefCounted
 const SaveData = preload("res://ui/save_data.gd")
 const DEFAULT_FACE := 0
 const STAT_KEYS := ["games", "safe", "joker", "first"]
-const MODES := ["solo", "daily", "lan", "eights"]
+const MODES := ["solo", "daily", "lan", "eights", "fish"]
 
 
 ## True once the welcome screen has been completed. The LAN screen may have
@@ -37,6 +37,7 @@ static func record_game(mode: String, safe: bool, place: int) -> void:
 	_add(mode, "safe" if safe else "joker")
 	if safe and place == 1:
 		_add(mode, "first")
+	load("res://ui/coins.gd").reward_round(mode, safe)
 	_check_achievements()
 
 

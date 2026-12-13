@@ -57,6 +57,11 @@ func finish_order() -> Array[int]:
 	return []
 
 
+## Seats credited with a win in the night tally. Games with shared wins override this.
+func winners() -> Array[int]:
+	return finish_order().slice(0, 1)
+
+
 ## Night scoreboard points per seat for a finished round.
 func night_points() -> Array[int]:
 	return []

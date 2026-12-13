@@ -24,6 +24,7 @@ const LIST := [
 	["party_animal", "Party Animal", "Play 5 rounds over the LAN.", "🎉"],
 	["social_butterfly", "Social Butterfly", "Send 10 reactions at the table.", "🦋"],
 	["card_shark", "Card Shark", "Win 5 rounds of Crazy Eights.", "🦈"],
+	["big_catch", "Big Catch", "Win 5 rounds of Go Fish.", "🐟"],
 	["collector", "Collector", "Unlock every card back.", "🎴"],
 	["decorator", "Decorator", "Pick a table theme.", "🎨"],
 	["unlucky", "Unlucky", "Be left holding the Joker 10 times.", "🍀"],
@@ -88,6 +89,7 @@ static func _earned(id: String) -> bool:
 		"party_animal": return Profile.stats("lan").games >= 5
 		"social_butterfly": return Profile.reactions() >= 10
 		"card_shark": return Profile.stats("eights").first >= 5
+		"big_catch": return Profile.stats("fish").first >= 5
 		"collector": return CardArt.back_count() > 1 and CardArt.unlocked_backs() >= CardArt.back_count()
 		"decorator": return Themes.has_chosen()
 		"unlucky": return all.joker >= 10

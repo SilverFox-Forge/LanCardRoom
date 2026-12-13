@@ -11,6 +11,12 @@ const WelcomePanel = preload("res://ui/welcome_panel.gd")
 const SETTINGS := "res://ui/settings_screen.tscn"
 const OLD_MAID := "res://games/old_maid/solo_screen.tscn"
 const CRAZY_EIGHTS := "res://games/crazy_eights/eights_screen.tscn"
+const GO_FISH := "res://games/go_fish/fish_screen.tscn"
+const SHOP := "res://ui/shop_screen.tscn"
+const LEAGUE := "res://games/league/league_screen.tscn"
+const Coins = preload("res://ui/coins.gd")
+const DailyChest = preload("res://ui/daily_chest.gd")
+const League = preload("res://games/league/league.gd")
 
 
 func _ready() -> void:
@@ -23,6 +29,7 @@ func _ready() -> void:
 	var level := SaveData.next_level(Levels.count())
 	%Progress.text = "Garden Journey · Level %d · ★ %d" % [level, stars] if stars > 0 else "%d levels to explore" % Levels.count()
 	_add_daily_line()
+	_add_extra_buttons()
 	_add_corner_buttons()
 	resized.connect(_layout_menu)
 	_layout_menu()
@@ -32,6 +39,8 @@ func _ready() -> void:
 		var welcome := WelcomePanel.new()
 		welcome.finished.connect(_welcomed)
 		add_child(welcome)
+	elif DailyChest.available():
+		_open_chest.call_deferred()
 
 	if OS.get_name() in ["Windows", "Android"]:
 		var updater := Updater.new()
@@ -63,6 +72,39 @@ func _welcomed() -> void:
 	$Center.show()
 	$Corner.show()
 	_refresh_chip()
+	if DailyChest.available():
+		_open_chest()
+
+
+func _open_chest() -> void:
+	if not has_node("DailyChest"):
+		DailyChest.popup(self, _refresh_coins)
+
+
+## Shop and weekly league, side by side under the LAN buttons.
+func _add_extra_buttons() -> void:
+	League.roll_over()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var shop := Style.button("🛒 Shop", func() -> void: get_tree().change_scene_to_file(SHOP))
+	var rank := League.your_rank(League.standings())
+	var league_text := "🏆 League · #%d" % rank
+	if int(League.pending().get("coins", 0)) > 0:
+		league_text = "🏆 League · prize!"
+	var league := Style.button(league_text, func() -> void: get_tree().change_scene_to_file(LEAGUE))
+	for button: Button in [shop, league]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 46
+		row.add_child(button)
+	var menu: VBoxContainer = %Join.get_parent()
+	menu.add_child(row)
+	menu.move_child(row, %Join.get_index() + 1)
+
+
+func _refresh_coins() -> void:
+	var coins := get_node_or_null("Corner/Coins") as Button
+	if coins != null:
+		coins.text = Coins.text(Coins.balance())
 
 
 func _add_daily_line() -> void:
@@ -117,6 +159,16 @@ func _add_corner_buttons() -> void:
 	gear.offset_right = -12
 	gear.offset_top = 10
 	gear.offset_bottom = 58
+	var coins := Style.button(Coins.text(Coins.balance()), func() -> void: get_tree().change_scene_to_file(SHOP))
+	coins.name = "Coins"
+	coins.tooltip_text = "Coins · open the shop"
+	coins.add_theme_font_size_override("font_size", 18)
+	corner.add_child(coins)
+	coins.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	coins.offset_left = -190
+	coins.offset_right = -68
+	coins.offset_top = 10
+	coins.offset_bottom = 58
 	_refresh_chip()
 
 
@@ -168,7 +220,7 @@ func _open_solo_table() -> void:
 	var title := Style.label("Play vs Bots", 26)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(title)
-	for entry: Array in [["Old Maid · Garden Journey", OLD_MAID], ["Crazy Eights", CRAZY_EIGHTS]]:
+	for entry: Array in [["Old Maid · Garden Journey", OLD_MAID], ["Crazy Eights", CRAZY_EIGHTS], ["Go Fish", GO_FISH]]:
 		var button := Style.button(entry[0], func() -> void: get_tree().change_scene_to_file(entry[1]), entry[1] == OLD_MAID)
 		button.custom_minimum_size = Vector2(0, 56)
 		button.add_theme_font_size_override("font_size", 19)

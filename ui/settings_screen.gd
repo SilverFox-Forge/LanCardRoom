@@ -9,6 +9,7 @@ const Sections = preload("res://ui/settings_sections.gd")
 const Themes = preload("res://ui/themes.gd")
 const CardArt = preload("res://games/old_maid/card_art.gd")
 const Solo = preload("res://games/old_maid/solo_round.gd")
+const Difficulty = preload("res://games/bot_difficulty.gd")
 const MENU := "res://main_menu.tscn"
 const MODES := [["All", ""], ["Solo", "solo"], ["Daily", "daily"], ["LAN", "lan"]]
 const STAT_ROWS := [["Games played", "games"], ["Times safe", "safe"], ["Kept the Joker", "joker"], ["First out", "first"]]
@@ -114,16 +115,15 @@ func _build_card_backs() -> void:
 	_backs.add_theme_constant_override("separation", 12)
 	scroll.add_child(_backs)
 	_fill_backs()
-	box.add_child(Style.label("Earn %d stars in the Garden Journey to unlock each new back." % CardArt.STARS_PER_BACK, 13, Style.SOFT_GOLD))
+	box.add_child(Style.label("Earn %d stars in the Garden Journey to unlock each new back, or buy one in the Shop." % CardArt.STARS_PER_BACK, 13, Style.SOFT_GOLD))
 
 
 func _fill_backs() -> void:
 	for child in _backs.get_children():
 		child.queue_free()
 	var chosen := CardArt.chosen_back()
-	var unlocked := CardArt.unlocked_backs()
 	for index in range(CardArt.back_count()):
-		var open := index < unlocked
+		var open := CardArt.owns_back(index)
 		var item := VBoxContainer.new()
 		item.add_theme_constant_override("separation", 3)
 		_backs.add_child(item)
@@ -196,6 +196,8 @@ func _build_options() -> void:
 	var box := _section("Sound and play")
 	box.add_child(_toggle_row("Sound", Sfx.sound_on(), func(on: bool) -> void: Sfx.set_sound(on)))
 	box.add_child(_toggle_row("Vibration", Sfx.vibration_on(), func(on: bool) -> void: Sfx.set_vibration(on)))
+	box.add_child(_toggle_row("Music", Music.is_on(), func(on: bool) -> void: Music.set_on(on)))
+	box.add_child(_volume_row())
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	var label := Style.label("Bot speed", 18)
@@ -209,6 +211,38 @@ func _build_options() -> void:
 		speed.text = Solo.SPEEDS[Solo.speed()]
 		_tap())
 	row.add_child(speed)
+	var skill_row := HBoxContainer.new()
+	box.add_child(skill_row)
+	var skill_label := Style.label("Bot difficulty", 18)
+	skill_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	skill_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	skill_label.tooltip_text = "Old Maid and Crazy Eights. The daily challenge is always Normal."
+	skill_row.add_child(skill_label)
+	var skill := Style.button(Difficulty.current_name(), Callable())
+	skill.custom_minimum_size = Vector2(140, 46)
+	skill.pressed.connect(func() -> void:
+		Difficulty.set_current(Difficulty.current() + 1)
+		skill.text = Difficulty.current_name()
+		_tap())
+	skill_row.add_child(skill)
+
+
+func _volume_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var label := Style.label("Music volume", 18)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = Music.volume()
+	slider.custom_minimum_size = Vector2(140, 46)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.value_changed.connect(func(value: float) -> void: Music.set_volume(value))
+	row.add_child(slider)
+	return row
 
 
 func _toggle_row(text: String, on: bool, apply: Callable) -> HBoxContainer:

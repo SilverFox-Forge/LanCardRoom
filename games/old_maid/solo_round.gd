@@ -12,6 +12,7 @@ const Bots = preload("res://games/old_maid/bots.gd")
 const Daily = preload("res://games/old_maid/daily.gd")
 const Profile = preload("res://ui/profile.gd")
 const Boosters = preload("res://games/old_maid/boosters.gd")
+const Difficulty = preload("res://games/bot_difficulty.gd")
 const REACTIONS := ["😂", "😱", "👏", "🃏", "😎", "🙏"]
 const MAX_BOTS := 5
 const SPEEDS := ["Relaxed", "Normal", "Fast"]
@@ -365,11 +366,11 @@ func _schedule_turn() -> void:
 	var turn: int = _view.turn
 	var seat: int = _view.active_seat
 	var round_id := _round_id
-	if seat == 0 and _view.target_seat > 0 and randf() < 0.3:
+	if seat == 0 and _view.target_seat > 0 and _wants_shuffle(_view.target_seat):
 		# The bot you draw from sometimes shuffles its cards first, like a real player.
 		_after(0.5, _bot_shuffle.bind(round_id, turn, _view.target_seat))
 	if seat > 0:
-		_after(AIM_DELAYS[_pace_index()] * Bots.pace(_roster[seat].name), _aim_bot.bind(round_id, turn, seat))
+		_after(AIM_DELAYS[_pace_index()] * Bots.pace(_roster[seat].name) * _think_scale(), _aim_bot.bind(round_id, turn, seat))
 	elif _view.turn_limit_ms > 0:
 		_after(_view.turn_limit_ms / 1000.0, _draw_for_you.bind(round_id, turn))
 
@@ -405,11 +406,46 @@ func _bot_shuffle(round_id: int, turn: int, seat: int) -> void:
 		return
 	_view.erase("peek_slot")
 	_view.erase("peek_card")
-	var order := Array(cards)
-	while order == Array(cards):
+	# A real copy: Array(cards) shares the same list, so it could never differ.
+	var original := Array(cards).duplicate()
+	var order := original.duplicate()
+	var hide_joker := difficulty() == Difficulty.HARD and original.has(Round.JOKER) and cards.size() >= 3
+	var tries := 0
+	while order == original or (hide_joker and _joker_exposed(order) and tries < 40):
 		order.shuffle()
+		tries += 1
 	if _round.arrange(seat, order):
 		_refresh_hands()
+
+
+## The bot level in force. The daily challenge is always Normal so it is the same for everyone.
+func difficulty() -> int:
+	return Difficulty.NORMAL if level.get("daily", false) else Difficulty.current()
+
+
+## Chance that the bot you are about to draw from rearranges its hand first.
+## Normal: 30%. Easy never does. Hard does it more often, most of all when it holds the
+## Joker. A bot only ever looks at its own hand here, never at anyone else's.
+func _wants_shuffle(seat: int) -> bool:
+	if _rule() == "no_shuffle":
+		return false
+	match difficulty():
+		Difficulty.EASY:
+			return false
+		Difficulty.HARD:
+			return randf() < (0.85 if _round.hand_for(seat).has(Round.JOKER) else 0.55)
+	return randf() < 0.3
+
+
+## Easy bots take longer to think.
+func _think_scale() -> float:
+	return 1.4 if difficulty() == Difficulty.EASY else 1.0
+
+
+## The Joker is in an obvious spot when it sits at either end of the hand.
+func _joker_exposed(order: Array) -> bool:
+	var spot := order.find(Round.JOKER)
+	return spot == 0 or spot == order.size() - 1
 
 
 ## A bot's line for what just happened, using public events only.

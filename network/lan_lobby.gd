@@ -16,6 +16,7 @@ signal night_ended(podium: Array)
 
 const OldMaidMatch = preload("res://network/matches/old_maid_match.gd")
 const EightsMatch = preload("res://network/matches/crazy_eights_match.gd")
+const FishMatch = preload("res://network/matches/go_fish_match.gd")
 const LanGame = preload("res://network/matches/lan_game.gd")
 const Discovery = preload("res://network/lan_discovery.gd")
 const Match = preload("res://network/lan_match.gd")
@@ -23,8 +24,8 @@ const Seats = preload("res://network/lan_seats.gd")
 const RoomCode = preload("res://network/room_code.gd")
 const Profile = preload("res://ui/profile.gd")
 
-const GAMES := {"old_maid": OldMaidMatch, "eights": EightsMatch}
-const GAME_ORDER: Array[String] = ["old_maid", "eights"]
+const GAMES := {"old_maid": OldMaidMatch, "eights": EightsMatch, "fish": FishMatch}
+const GAME_ORDER: Array[String] = ["old_maid", "eights", "fish"]
 const PORT := 37045
 const MAX_PLAYERS := 6
 ## People beyond the seats who may watch and wait for the next round.
@@ -81,11 +82,9 @@ func _ready() -> void:
 func host_room(display_name: String) -> String:
 	if _status != Status.IDLE:
 		return "Leave the current room first."
-
 	var player_name := display_name.strip_edges()
 	if not Match.valid_name(player_name, MAX_NAME_LENGTH):
 		return "Enter a display name of 1–24 characters."
-
 	var peer := ENetMultiplayerPeer.new()
 	# Leave space for a join request to receive a helpful room-full response.
 	var error := peer.create_server(PORT, MAX_PLAYERS * 2)
@@ -106,11 +105,9 @@ func host_room(display_name: String) -> String:
 func join_room(address: String, display_name: String) -> String:
 	if _status != Status.IDLE:
 		return "Leave the current room first."
-
 	var player_name := display_name.strip_edges()
 	if not Match.valid_name(player_name, MAX_NAME_LENGTH):
 		return "Enter a display name of 1–24 characters."
-
 	var host_address := address.strip_edges()
 	if not host_address.is_valid_ip_address() or host_address.contains(":"):
 		return "Enter the host’s IPv4 address or room code."
@@ -225,7 +222,6 @@ func _request_seat() -> void:
 func _register_player(player_name: String, face: int, token: String) -> void:
 	if _status != Status.HOSTING:
 		return
-
 	var sender := multiplayer.get_remote_sender_id()
 	if _find_player(sender) >= 0:
 		return
@@ -240,12 +236,10 @@ func _register_player(player_name: String, face: int, token: String) -> void:
 	if _roster.size() >= MAX_PLAYERS + MAX_WATCHERS:
 		_reject_join.rpc_id(sender, "The room is full.")
 		return
-
 	for player in _roster:
 		if String(player.name).nocasecmp_to(player_name) == 0:
 			_reject_join.rpc_id(sender, "That display name is already in use. Choose a different name.")
 			return
-
 	_roster.append(Match.new_player(sender, player_name, face))
 	_tokens[sender] = token.left(64)
 	_addresses[sender] = Match.remote_address(multiplayer.multiplayer_peer, sender)
@@ -448,6 +442,11 @@ func request_pass(round_id: int, turn: int) -> void:
 	_request("pass", round_id, turn, [])
 
 
+## Go Fish: ask the seat target for every card of rank.
+func request_ask(round_id: int, turn: int, target: int, rank: int) -> void:
+	_request("ask", round_id, turn, [target, rank])
+
+
 ## Put your own hand in a new order. Draw slot n is then your card n for whoever draws from you.
 func request_arrange(round_id: int, order: Array) -> void:
 	_request("arrange", round_id, -1, order)
@@ -522,7 +521,7 @@ func _score_round() -> void:
 	if _game.is_running() or _scored_round == _round_id:
 		return
 	_scored_round = _round_id
-	Match.tally(_roster, _seat_ids, _game.night_points(), _game.finish_order())
+	Match.tally(_roster, _seat_ids, _game.night_points(), _game.finish_order(), _game.winners())
 	_publish_roster()
 
 

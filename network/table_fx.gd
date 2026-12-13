@@ -97,7 +97,8 @@ func bubble(key: Variant, text: String, at: Vector2, good: bool) -> void:
 	tween.tween_property(label, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_interval(BUBBLE_TIME)
 	tween.set_parallel(true)
-	tween.tween_property(label, "modulate:a", 0.0, 0.35)
+	# chain(): start the fade after the pause, not alongside it.
+	tween.chain().tween_property(label, "modulate:a", 0.0, 0.35)
 	tween.tween_property(label, "position:y", label.position.y - 10.0, 0.35)
 	tween.set_parallel(false)
 	tween.tween_callback(label.queue_free)
@@ -119,7 +120,7 @@ func pop_emoji(emoji: String, at: Vector2) -> void:
 	tween.tween_property(label, "scale", Vector2.ONE, 0.1)
 	tween.tween_interval(1.0)
 	tween.set_parallel(true)
-	tween.tween_property(label, "position:y", label.position.y - 40.0, 0.5)
+	tween.chain().tween_property(label, "position:y", label.position.y - 40.0, 0.5)
 	tween.tween_property(label, "modulate:a", 0.0, 0.5)
 	tween.set_parallel(false)
 	tween.tween_callback(label.queue_free)

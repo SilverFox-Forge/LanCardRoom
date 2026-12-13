@@ -9,6 +9,7 @@ const Rules = preload("res://games/crazy_eights/eights_round.gd")
 const Bot = preload("res://games/crazy_eights/eights_bot.gd")
 const Bots = preload("res://games/old_maid/bots.gd")
 const Solo = preload("res://games/old_maid/solo_round.gd")
+const Difficulty = preload("res://games/bot_difficulty.gd")
 const Profile = preload("res://ui/profile.gd")
 const SaveData = preload("res://ui/save_data.gd")
 const MAX_BOTS := 5
@@ -25,6 +26,8 @@ var _round_started := 0
 var _turn_started := 0
 var _finished_at := 0
 var _recorded := true
+## Per seat, the suits it seemed to lack when it drew. Built from public moves only.
+var _short: Array[Array] = []
 
 
 static func saved_bots() -> int:
@@ -60,6 +63,9 @@ func start_match() -> bool:
 	_turn_started = _round_started
 	_finished_at = 0
 	_recorded = false
+	_short.clear()
+	for seat in range(_roster.size()):
+		_short.append([])
 	_view = {}
 	_publish()
 	return true
@@ -139,6 +145,7 @@ func _publish() -> void:
 	_view.quip = {}
 	if before.get("turn", -1) != _view.turn or before.get("round_id", -1) != _round_id:
 		_turn_started = Time.get_ticks_msec()
+	_learn(before)
 	var winner: int = _view.winner_seat
 	if winner != Rules.NO_SEAT:
 		_finished_at = Time.get_ticks_msec()
@@ -160,6 +167,22 @@ func _publish() -> void:
 		_after(think, _bot_think.bind(round_id, _view.moves, seat))
 
 
+## Note which suit a seat lacked when it drew, and forget it once the seat plays that suit.
+## Uses only what every player sees: the suit in force before the move and the move itself.
+func _learn(before: Dictionary) -> void:
+	var last: Dictionary = _view.last_action
+	if last.is_empty() or before.is_empty() or before.get("round_id", -1) != _round_id or before.moves == _view.moves:
+		return
+	var seat: int = last.seat
+	if seat < 0 or seat >= _short.size():
+		return
+	var suit: int = before.current_suit
+	if last.kind == "draw" and not _short[seat].has(suit):
+		_short[seat].append(suit)
+	elif last.kind == "play":
+		_short[seat].erase(Rules.suit_of(last.card))
+
+
 func _bot_think(round_id: int, moves: int, seat: int) -> void:
 	if not _still(round_id, moves, seat):
 		return
@@ -167,7 +190,9 @@ func _bot_think(round_id: int, moves: int, seat: int) -> void:
 	for other in range(_roster.size()):
 		if other != seat:
 			threat = mini(threat, _view.hand_sizes[other])
-	var choice := Bot.decide(_round.hand_for(seat), _round.legal_cards(seat), _round.can_draw(seat), _view.has_drawn, threat)
+	var next := (seat + 1) % _roster.size()
+	var choice := Bot.decide(_round.hand_for(seat), _round.legal_cards(seat), _round.can_draw(seat),
+		_view.has_drawn, threat, Difficulty.current(), _short[next].duplicate())
 	if choice.action == "play":
 		_view.aim_card = choice.card
 	elif choice.action == "draw":

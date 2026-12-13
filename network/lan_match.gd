@@ -51,15 +51,16 @@ static func leader_seats(roster: Array, seat_ids: Array[int]) -> Array[int]:
 	return seats
 
 
-## Add one finished round to the night tally: rounds, points, and a win for first place.
-static func tally(roster: Array[Dictionary], seat_ids: Array[int], points: Array[int], order: Array[int]) -> void:
+## Add one finished round to the night tally: rounds, points, and a win for first place
+## (or for every seat in winners when the game shares wins).
+static func tally(roster: Array[Dictionary], seat_ids: Array[int], points: Array[int], order: Array[int], winners: Array[int] = []) -> void:
 	for seat in range(seat_ids.size()):
 		for player in roster:
 			if player.id != seat_ids[seat]:
 				continue
 			player.rounds += 1
 			player.points += points[seat] if seat < points.size() else 0
-			if not order.is_empty() and order[0] == seat:
+			if winners.has(seat) if not winners.is_empty() else (not order.is_empty() and order[0] == seat):
 				player.wins += 1
 
 

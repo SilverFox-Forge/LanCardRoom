@@ -12,6 +12,7 @@ const SaveData = preload("res://ui/save_data.gd")
 const Style = preload("res://ui/style.gd")
 const Bots = preload("res://games/old_maid/bots.gd")
 const Scoreboard = preload("res://network/scoreboard.gd")
+const Difficulty = preload("res://games/bot_difficulty.gd")
 const Daily = preload("res://games/old_maid/daily.gd")
 const CardArt = preload("res://games/old_maid/card_art.gd")
 const STEP := 132.0
@@ -22,6 +23,7 @@ var _scroll := ScrollContainer.new()
 var _path := Control.new()
 var _stars_label: Label
 var _speed: Button
+var _skill: Button
 var _bots := 3
 var _bots_label: Label
 var _card := ColorRect.new()
@@ -62,6 +64,10 @@ func _ready() -> void:
 	_speed.custom_minimum_size = Vector2(150, 44)
 	_speed.tooltip_text = "How quickly the bots take their turns"
 	top.add_child(_speed)
+	_skill = Style.button("", _cycle_skill)
+	_skill.custom_minimum_size = Vector2(110, 44)
+	_skill.tooltip_text = "Bot difficulty (the daily challenge is always Normal)"
+	top.add_child(_skill)
 	var sound := Style.button("", func() -> void: pass)
 	sound.custom_minimum_size = Vector2(52, 44)
 	sound.tooltip_text = "Sound and vibration"
@@ -92,6 +98,7 @@ func _ready() -> void:
 func refresh() -> void:
 	_stars_label.text = "★ %d / %d" % [SaveData.total_stars(), Levels.count() * 3]
 	_speed.text = "Bots: %s" % Solo.SPEEDS[Solo.speed()]
+	_skill.text = "🎯 %s" % Difficulty.current_name()
 	_refresh_extras()
 	for child in _path.get_children():
 		child.queue_free()
@@ -284,6 +291,11 @@ func _change_bots(delta: int) -> void:
 func _cycle_speed() -> void:
 	Solo.set_speed(Solo.speed() + 1)
 	_speed.text = "Bots: %s" % Solo.SPEEDS[Solo.speed()]
+
+
+func _cycle_skill() -> void:
+	Difficulty.set_current(Difficulty.current() + 1)
+	_skill.text = "🎯 %s" % Difficulty.current_name()
 
 
 func _show_card(level: int) -> void:

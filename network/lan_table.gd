@@ -209,14 +209,15 @@ func _render() -> Dictionary:
 
 func _seat_positions(count: int, portrait: bool) -> Array:
 	var own := Vector2(0.145, 0.87 if portrait else 0.80)
-	var right := Vector2(0.88, 0.32 if portrait else 0.315)
-	var left := Vector2(0.106, 0.32 if portrait else 0.315)
+	# Side and top seats sit clear of the top bar, so portraits never cover it.
+	var right := Vector2(0.88, 0.32 if portrait else 0.35)
+	var left := Vector2(0.106, 0.32 if portrait else 0.35)
 	if count <= 3:
 		return [own, right] if count == 2 else [own, right, left]
 	if count == 4:
-		return [own, right, Vector2(0.386, 0.135), left]
+		return [own, right, Vector2(0.40, 0.215), left]
 
-	var seats: Array[Vector2] = [own, right, Vector2(0.69, 0.16), Vector2(0.32, 0.16), left]
+	var seats: Array[Vector2] = [own, right, Vector2(0.69, 0.215), Vector2(0.32, 0.215), left]
 	if count == 6:
 		seats.insert(1, Vector2(0.86, 0.72))
 	return seats
@@ -228,7 +229,7 @@ func _add_seat(seat: int, center: Vector2) -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 2)
 	_pieces.add_child(column)
-	_place(column, center, Vector2(116, 86))
+	_place(column, center, Vector2(132, 86))
 	# Moved above every fan of cards once the table is built.
 	column.add_to_group("seat_column")
 	var away: bool = Array(_view.get("away_seats", [])).has(seat)
@@ -303,13 +304,18 @@ func _seat_fan(seat: Vector2, portrait: bool, expanded: bool) -> Container:
 		if portrait:
 			center.y += 0.085
 		elif _view.seat_names.size() == 4:
-			center = Vector2(0.535, 0.147)
+			center = Vector2(0.57, 0.195)
 		else:
-			center.x += 0.13 if seat.x > 0.5 else -0.13
+			center.x += 0.15 if seat.x > 0.5 else -0.15
+			center.y -= 0.02
+	elif seat.y > 0.6:
+		# The near-right seat of a full table fans above its portrait, clear of your hand.
+		center = Vector2(seat.x - 0.09, seat.y - 0.16)
+		width = 240.0 if expanded else 170.0
 	else:
 		var inward := 1.0 if seat.x < 0.5 else -1.0
-		center.x += (0.115 if expanded else (0.14 if portrait else 0.10)) * inward
-		center.y = minf(seat.y + (0.145 if expanded else 0.075), 0.70)
+		center.x += (0.115 if expanded else (0.14 if portrait else 0.12)) * inward
+		center.y = minf(seat.y + (0.145 if expanded else 0.09), 0.70)
 		fan.tilt = -25 * inward
 		fan.slope = -0.86 * inward
 		fan.sweep = 9
@@ -359,16 +365,18 @@ func _add_discard(portrait: bool, wide_draw: bool, crowded: bool) -> void:
 
 func _add_personal_hand(portrait: bool, wide_draw: bool) -> void:
 	var hand := TableHand.new()
-	var card_size := Vector2(79, 110) if portrait else Vector2(119, 118 if wide_draw else 166)
+	var card_size := Vector2(79, 110) if portrait else (Vector2(100, 110) if wide_draw else Vector2(108, 150))
 	hand.setup(session, _view, card_size, 31 if portrait else 63)
 	hand.selection_changed.connect(_render)
 	_pieces.add_child(hand)
-	var width := size.x * (0.68 if portrait else 0.66)
-	_place(hand, Vector2(0.53, 0.88 if portrait else (0.87 if wide_draw else 0.819)), Vector2(width, 154))
+	var full: bool = _view.seat_names.size() == 6
+	var width := size.x * (0.68 if portrait else (0.56 if full else 0.66))
+	var x := 0.49 if full and not portrait else 0.53
+	_place(hand, Vector2(x, 0.88 if portrait else (0.85 if wide_draw else 0.80)), Vector2(width, 150))
 	if _view.loser_seat == Round.NO_SEAT and _view.hand.size() > 1:
 		var tools := TableHand.tools(session, _view)
 		_pieces.add_child(tools)
-		_place(tools, Vector2(0.145, 0.64 if not portrait else 0.73), Vector2(162, 44))
+		_place(tools, Vector2(0.145, 0.665 if not portrait else 0.73), Vector2(156, 40))
 
 
 func _toggle_reactions() -> void:

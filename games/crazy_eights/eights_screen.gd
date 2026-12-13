@@ -5,6 +5,7 @@ extends Control
 const Session = preload("res://games/crazy_eights/eights_session.gd")
 const Table = preload("res://games/crazy_eights/eights_table.gd")
 const Rules = preload("res://games/crazy_eights/eights_round.gd")
+const Difficulty = preload("res://games/bot_difficulty.gd")
 const Style = preload("res://ui/style.gd")
 const Themes = preload("res://ui/themes.gd")
 const Profile = preload("res://ui/profile.gd")
@@ -63,6 +64,13 @@ func _build_setup() -> void:
 	var more := Style.button("+", _change_bots.bind(1))
 	more.custom_minimum_size = Vector2(48, 48)
 	row.add_child(more)
+	var skill := Style.button("🎯 Bots: %s" % Difficulty.current_name(), Callable())
+	skill.custom_minimum_size = Vector2(190, 44)
+	skill.pressed.connect(func() -> void:
+		Difficulty.set_current(Difficulty.current() + 1)
+		skill.text = "🎯 Bots: %s" % Difficulty.current_name())
+	skill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	body.add_child(skill)
 	var actions := HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	actions.add_theme_constant_override("separation", 10)

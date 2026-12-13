@@ -36,12 +36,22 @@ static func stars_needed(index: int) -> int:
 	return index * STARS_PER_THEME
 
 
+## A theme is yours when stars unlocked it or you bought it in the shop.
+static func owns(index: int) -> bool:
+	if index < 0 or index >= count():
+		return false
+	return index < unlocked() or bool(SaveData.value("shop", "theme_%d" % index, false))
+
+
 static func chosen() -> int:
-	return clampi(int(SaveData.value("prefs", "table_theme", 0)), 0, unlocked() - 1)
+	var pick := int(SaveData.value("prefs", "table_theme", 0))
+	return pick if owns(pick) else 0
 
 
 static func choose(index: int) -> void:
-	SaveData.store("prefs", "table_theme", clampi(index, 0, unlocked() - 1))
+	if not owns(index):
+		return
+	SaveData.store("prefs", "table_theme", index)
 	load("res://ui/achievements.gd").check_all()
 
 

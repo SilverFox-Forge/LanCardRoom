@@ -52,9 +52,8 @@ static func fill_themes(row: HBoxContainer, on_pick: Callable) -> void:
 	for child in row.get_children():
 		child.queue_free()
 	var chosen := Themes.chosen()
-	var unlocked := Themes.unlocked()
 	for index in range(Themes.count()):
-		var open := index < unlocked
+		var open := Themes.owns(index)
 		var item := VBoxContainer.new()
 		item.add_theme_constant_override("separation", 3)
 		row.add_child(item)
