@@ -1,13 +1,26 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://network/lan_screen.gd" id="1"]
+[ext_resource type="Texture2D" path="res://games/old_maid/art/sky_table.png" id="2"]
 
-[node name="LanScreen" type="MarginContainer"]
+[node name="LanScreen" type="Control"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-theme_override_constants/margin_left = 30
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 30
-theme_override_constants/margin_bottom = 20
 script = ExtResource("1")
+
+[node name="Board" type="TextureRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("2")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Shade" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.027, 0.079, 0.14, 0.35)

@@ -85,6 +85,13 @@ func public_state() -> Dictionary:
 	}
 
 
+## The card behind a hidden draw slot. Only show it to the player who holds it.
+func card_at_slot(slot: int) -> int:
+	if _target_seat == NO_SEAT or slot < 0 or slot >= _draw_order.size():
+		return INVALID_CARD
+	return _hands[_target_seat][_draw_order[slot]]
+
+
 func hand_for(seat: int) -> Array[int]:
 	if seat < 0 or seat >= _hands.size():
 		return []
