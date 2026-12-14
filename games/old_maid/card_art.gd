@@ -4,6 +4,7 @@ extends RefCounted
 const Round = preload("res://games/old_maid/old_maid_round.gd")
 const Style = preload("res://ui/style.gd")
 const SaveData = preload("res://ui/save_data.gd")
+const CardFaces = preload("res://ui/card_faces.gd")
 ## Card back designs. Back 1 is free; one more unlocks every STARS_PER_BACK stars.
 const BACKS := [
 	"res://games/old_maid/art/clover_back.png",
@@ -20,14 +21,22 @@ const BACKS := [
 	"res://assets/shop/back_diamond.png",
 	"res://assets/event/back_christmas.png",
 	"res://assets/event/back_snowman.png",
+	"res://assets/shop2/back_fox.png",
+	"res://assets/shop2/back_owl.png",
+	"res://assets/shop2/back_galaxy.png",
+	"res://assets/shop2/back_lion.png",
+	"res://assets/shop2/back_rainbow.png",
+	"res://assets/shop2/back_mushroom.png",
 ]
 const BACK_NAMES := ["Clover", "Acorn", "Blossom", "Toadstool", "Moonlight", "Crown",
-	"Dragon", "Koi", "Sunflower", "Star", "Cherry", "Diamond", "Gingerbread", "Snowman"]
+	"Dragon", "Koi", "Sunflower", "Star", "Cherry", "Diamond", "Gingerbread", "Snowman",
+	"Fox", "Owl", "Galaxy", "Lion", "Rainbow", "Mushroom"]
 const STARS_PER_BACK := 10
 ## Only the first STAR_BACKS backs unlock with stars; the rest are shop-only.
 const STAR_BACKS := 6
 ## Backs from this index on come from the Winter Festival (ui/event.gd): never sold in the shop.
 const EVENT_FROM := 12
+const EVENT_COUNT := 2
 static var _back_textures := {}
 const RANKS := ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
 const RANK_NAMES := ["Aces", "2s", "3s", "4s", "5s", "6s", "7s", "8s", "9s", "10s", "Jacks", "Queens", "Kings"]
@@ -35,14 +44,20 @@ const SUITS := ["♣", "♦", "♥", "♠"]
 
 
 static func face(card: int, dimensions: Vector2) -> Label:
+	return face_styled(card, dimensions, CardFaces.chosen())
+
+
+## A face in a given card face style (ui/card_faces.gd), for the shop previews.
+static func face_styled(card: int, dimensions: Vector2, style: int) -> Label:
+	var colors := CardFaces.palette(style)
 	var item := Label.new()
 	item.custom_minimum_size = dimensions
 	item.size = dimensions
 	item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	item.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	item.add_theme_stylebox_override("normal", Style.trim(Color("#fff2d2"), Style.GOLD, 9, 3))
-	var ink := Color("#9c2236") if card == Round.JOKER or int(card / 13.0) in [1, 2] else Color("#202236")
+	item.add_theme_stylebox_override("normal", Style.trim(colors.fill, colors.border, 9, 3))
+	var ink: Color = colors.joker if card == Round.JOKER else colors.ink[int(card / 13.0)]
 	item.add_theme_color_override("font_color", ink)
 	item.add_theme_font_size_override("font_size", 35 if dimensions.x > 70 else 24)
 	item.text = "✦" if card == Round.JOKER else SUITS[int(card / 13.0)]
@@ -76,6 +91,19 @@ static func total_backs() -> int:
 	return count
 
 
+static func is_event(index: int) -> bool:
+	return index >= EVENT_FROM and index < EVENT_FROM + EVENT_COUNT
+
+
+## Backs shown in the shop and album: every back in this build except the event ones.
+static func shop_indices() -> Array[int]:
+	var list: Array[int] = []
+	for index in range(total_backs()):
+		if not is_event(index):
+			list.append(index)
+	return list
+
+
 ## Backs that stars can unlock (the shop-only ones are not counted).
 static func back_count() -> int:
 	return mini(total_backs(), STAR_BACKS)
@@ -87,7 +115,7 @@ static func unlocked_backs() -> int:
 
 ## What a locked back needs: stars for the first STAR_BACKS, otherwise the shop.
 static func lock_text(index: int) -> String:
-	if index >= EVENT_FROM:
+	if is_event(index):
 		return "Winter Festival"
 	return "★ %d" % (index * STARS_PER_BACK) if index < STAR_BACKS else "Shop"
 

@@ -76,6 +76,7 @@ func _ready() -> void:
 	# The boss bubble: intro line and every trick as it fires (boss levels only).
 	var boss_note: Control = preload("res://games/journey/boss_note.gd").new()
 	boss_note.set("session", session)
+	boss_note.set("table", table)
 	add_child(boss_note)
 	boss_note.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 

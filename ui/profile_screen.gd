@@ -10,6 +10,8 @@ const SaveData = preload("res://ui/save_data.gd")
 const Frames = preload("res://ui/frames.gd")
 const Friends = preload("res://ui/friends.gd")
 const Achievements = preload("res://ui/achievements.gd")
+const Xp = preload("res://ui/xp.gd")
+const Titles = preload("res://ui/titles.gd")
 const Daily = preload("res://games/old_maid/daily.gd")
 const OldMaidLevels = preload("res://games/old_maid/levels.gd")
 const Scoreboard = preload("res://network/scoreboard.gd")
@@ -36,6 +38,7 @@ func _ready() -> void:
 	var frame := Frame.build(self, "Profile", func() -> void: get_tree().change_scene_to_file(MENU))
 	_body = frame.body
 	_build_header()
+	_build_titles()
 	_build_stats()
 	_build_streak_and_journeys()
 	_build_achievements()
@@ -58,6 +61,8 @@ func _build_header() -> void:
 	var name := Style.label(Profile.display_name(), 28)
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	info.add_child(name)
+	info.add_child(Style.label(Titles.current_text(), 17, Style.SOFT_GOLD))
+	info.add_child(_level_bar())
 	info.add_child(Style.label("%s    ★ %d stars    🤝 %d friends" % [Coins.text(Coins.balance()), SaveData.total_stars(), Friends.friend_count()], 18, Style.GOLD))
 	var buttons := HFlowContainer.new()
 	buttons.add_theme_constant_override("h_separation", 8)
@@ -68,6 +73,68 @@ func _build_header() -> void:
 	var album := Style.button("📖 Album", func() -> void: get_tree().change_scene_to_file(ALBUM), true)
 	album.custom_minimum_size = Vector2(0, 44)
 	buttons.add_child(album)
+
+
+## Level badge, the XP bar and the numbers next to it.
+func _level_bar() -> Control:
+	var data := Xp.progress()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var badge := Xp.badge(int(data.level), 40.0)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(badge)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	column.add_theme_constant_override("separation", 2)
+	row.add_child(column)
+	var bar := ProgressBar.new()
+	bar.max_value = 1.0
+	bar.value = data.fraction
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 14)
+	bar.add_theme_stylebox_override("background", Style.trim(Color("#0b1626"), Style.TEAL_EDGE, 7, 0))
+	bar.add_theme_stylebox_override("fill", Style.trim(Style.GOLD, Style.GOLD, 7, 0))
+	column.add_child(bar)
+	column.add_child(Style.label("Level %d  ·  %d / %d XP" % [data.level, data.into, data.need], 13, Style.SOFT_GOLD))
+	return row
+
+
+func _build_titles() -> void:
+	var box := Frame.section(_body, "Title", "Shown under your name. Earn more from levels, achievements and the album.")
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	box.add_child(flow)
+	var group := ButtonGroup.new()
+	var on_style := Style.trim(Color("#286981"), Style.GOLD, 10)
+	for entry: Array in Titles.LIST:
+		var id: String = entry[0]
+		var owned := Titles.owns(id)
+		var button := Style.button(entry[1] if owned else "🔒 " + entry[1], Callable())
+		button.toggle_mode = true
+		button.button_group = group
+		button.button_pressed = owned and Titles.chosen() == id
+		button.custom_minimum_size = Vector2(0, 40)
+		button.add_theme_stylebox_override("pressed", on_style)
+		button.add_theme_stylebox_override("hover_pressed", on_style)
+		if owned:
+			button.pressed.connect(_pick_title.bind(id))
+		else:
+			button.modulate = Color(1, 1, 1, 0.55)
+			button.tooltip_text = Titles.hint(id)
+			button.pressed.connect(_title_hint.bind(id))
+		flow.add_child(button)
+
+
+func _pick_title(id: String) -> void:
+	Titles.choose(id)
+	get_tree().reload_current_scene()
+
+
+func _title_hint(id: String) -> void:
+	Toast.say("%s: %s" % [Titles.title_name(id), Titles.hint(id)])
+	get_tree().reload_current_scene()
 
 
 func _build_stats() -> void:

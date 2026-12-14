@@ -24,8 +24,8 @@ const Seats = preload("res://network/lan_seats.gd")
 const RoomCode = preload("res://network/room_code.gd")
 const Profile = preload("res://ui/profile.gd")
 
-const GAMES := {"old_maid": OldMaidMatch, "eights": EightsMatch, "fish": FishMatch, "murlan": preload("res://network/matches/murlan_match.gd")}
-const GAME_ORDER: Array[String] = ["old_maid", "eights", "fish", "murlan"]
+const GAMES := {"old_maid": OldMaidMatch, "eights": EightsMatch, "fish": FishMatch, "murlan": preload("res://network/matches/murlan_match.gd"), "blackjack": preload("res://network/matches/blackjack_match.gd")}
+const GAME_ORDER: Array[String] = ["old_maid", "eights", "fish", "murlan", "blackjack"]
 const PORT := 37045
 const MAX_PLAYERS := 6
 ## People beyond the seats who may watch and wait for the next round.

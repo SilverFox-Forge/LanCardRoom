@@ -40,11 +40,11 @@ static func entries(page: String) -> Array:
 	var list := []
 	match page:
 		"backs":
-			for index in range(mini(CardArt.total_backs(), CardArt.EVENT_FROM)):
+			for index in CardArt.shop_indices():
 				var hint := "Earn %d stars" % (index * CardArt.STARS_PER_BACK) if index < CardArt.STAR_BACKS else "Buy in the shop"
 				list.append({"name": CardArt.BACK_NAMES[index], "owned": CardArt.owns_back(index), "hint": hint, "index": index})
 		"tables":
-			for index in range(mini(Themes.count(), Themes.EVENT_FROM)):
+			for index in Themes.shop_indices():
 				var hint := "Earn %d stars" % Themes.stars_needed(index) if index < Themes.STAR_THEMES else "Buy in the shop"
 				list.append({"name": Themes.theme_name(index), "owned": Themes.owns(index), "hint": hint, "index": index})
 		"frames":

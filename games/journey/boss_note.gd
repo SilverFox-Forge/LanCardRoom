@@ -9,6 +9,8 @@ const BossCast = preload("res://games/journey/boss_cast.gd")
 const SHOW_TIME := 3.4
 
 var session: Node
+## The table, when it can find room beside the boss's seat (bubble_spot(seat, size) -> Rect2).
+var table: Control
 
 var _shown := -1
 var _boss: RefCounted
@@ -62,6 +64,10 @@ func show_line(face: int, text: String) -> void:
 	_panel.show()
 	_panel.reset_size()
 	_panel.position = Vector2((size.x - _panel.size.x) * 0.5, size.y * 0.2)
+	if table != null and table.has_method("bubble_spot") and _boss != null:
+		var spot: Rect2 = table.bubble_spot(int(_boss.get("seat")), _panel.size)
+		if spot.has_area():
+			_panel.position = spot.position
 	_panel.pivot_offset = _panel.size * 0.5
 	_panel.modulate = Color.WHITE
 	_panel.scale = Vector2(0.7, 0.7)

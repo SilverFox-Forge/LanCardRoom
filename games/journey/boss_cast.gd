@@ -14,6 +14,8 @@ const LEVELS := {
 	"eights": {5: ["Comet", ["tax"]], 10: ["Ember", ["wild"]], 15: ["King Howl", ["wild", "tax"]]},
 	"fish": {5: ["Juniper", ["double"]], 10: ["Pebble", ["deep"]], 15: ["King Howl", ["double", "deep"]]},
 	"murlan": {5: ["Ember", ["bomb"]], 10: ["Comet", ["bait"]], 15: ["King Howl", ["bomb", "bait"]]},
+	# Blackjack bosses deal instead of sitting at the table (games/blackjack/bj_levels.gd).
+	"blackjack": {5: ["Bandit", ["push22"]], 10: ["Ember", ["h17"]], 15: ["King Howl", ["h17", "push22"]]},
 }
 ## trick -> [badge, explanation with {name}, seat]
 const TRICKS := {
@@ -25,6 +27,8 @@ const TRICKS := {
 	"deep": ["🌊 Deep Dive", "Once per round, when {name} goes fishing, they catch 2 cards.", "first"],
 	"bomb": ["💣 Bomb Bag", "{name} starts every round holding a bomb.", "first"],
 	"bait": ["😏 Bait & Bomb", "{name} hides a bomb, passes once to bait you, then bombs the next play.", "first"],
+	"h17": ["👑 Soft 17", "Dealer {name} hits soft 17 instead of standing.", "first"],
+	"push22": ["😏 Twenty-Two", "When dealer {name} busts with exactly 22, every hand still standing pushes (blackjacks still pay).", "first"],
 }
 ## game -> bot name -> intro line, said in a bubble at the start of the level.
 const INTROS := {
@@ -47,6 +51,11 @@ const INTROS := {
 		"Ember": "I never leave home without a bomb. 💣",
 		"Comet": "I'll pass… and then you'll see. 😏",
 		"King Howl": "A bomb in my paw and a trap in my head!",
+	},
+	"blackjack": {
+		"Bandit": "Bust on 22? Not me. That's a push!",
+		"Ember": "Soft 17 makes me hungry. I hit it!",
+		"King Howl": "I hit soft 17, and 22 saves me. The house always wins!",
 	},
 }
 

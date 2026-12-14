@@ -6,10 +6,14 @@ extends "res://network/matches/lan_game.gd"
 
 const Rules = preload("res://games/go_fish/fish_round.gd")
 const Profile = preload("res://ui/profile.gd")
+const Bot = preload("res://games/go_fish/fish_bot.gd")
+const Session = preload("res://games/go_fish/fish_session.gd")
 const ID := "fish"
 const TITLE := "Go Fish"
 
 var _round := Rules.new()
+## What bot seats remember of the public ask log, shared like in solo.
+var _memory := Bot.new()
 
 
 func min_players() -> int:
@@ -18,7 +22,11 @@ func min_players() -> int:
 
 func start(seat_count: int, first_seat: int) -> bool:
 	var deck: Array[int] = []
-	return _round.start(seat_count, deck, first_seat)
+	if not _round.start(seat_count, deck, first_seat):
+		return false
+	_memory.reset()
+	_memory.observe(_round.public_state().last_action)
+	return true
 
 
 func is_running() -> bool:
@@ -30,8 +38,9 @@ func turn() -> int:
 
 
 func apply(seat: int, kind: String, turn_id: int, args: Array) -> bool:
-	if kind == "ask" and args.size() == 2:
-		return _round.ask(seat, turn_id, int(args[0]), int(args[1]))
+	if kind == "ask" and args.size() == 2 and _round.ask(seat, turn_id, int(args[0]), int(args[1])):
+		_memory.observe(_round.public_state().last_action)
+		return true
 	return false
 
 
@@ -77,6 +86,21 @@ func night_points() -> Array[int]:
 		else:
 			points.append(0)
 	return points
+
+
+## Like solo: think, then the question hangs before the answer.
+func bot_delay(_seat: int, speed: int, _skill: int, pace: float) -> float:
+	return (Session.THINK_DELAYS[speed] + Session.ASK_DELAYS[speed]) * pace
+
+
+## fish_bot.gd with this seat's hand and the public ask log; else the first open ask.
+func bot_moves(seat: int, skill: int) -> Array:
+	var targets := _round.targets(seat)
+	var ranks := _round.askable_ranks(seat)
+	if targets.is_empty() or ranks.is_empty():
+		return []
+	var choice := Bot.decide(_memory, seat, _round.hand_for(seat), targets, Session.RECALL[skill])
+	return [["ask", [int(choice.target), int(choice.rank)]], ["ask", [targets[0], ranks[0]]]]
 
 
 ## Record the local player's finished round in the profile stats (mode "fish").

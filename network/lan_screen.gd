@@ -6,6 +6,7 @@ const Table = preload("res://network/lan_table.gd")
 const EightsTable = preload("res://games/crazy_eights/eights_table.gd")
 const FishTable = preload("res://games/go_fish/fish_table.gd")
 const MurlanTable = preload("res://games/murlan/murlan_table.gd")
+const BlackjackTable = preload("res://games/blackjack/bj_table.gd")
 const Podium = preload("res://network/podium.gd")
 const RoomCode = preload("res://network/room_code.gd")
 const SaveData = preload("res://ui/save_data.gd")
@@ -13,6 +14,7 @@ const Style = preload("res://ui/style.gd")
 const Profile = preload("res://ui/profile.gd")
 const Discovery = preload("res://network/lan_discovery.gd")
 const Lobby = preload("res://network/lobby_parts.gd")
+const BotRow = preload("res://network/bot_seats_row.gd")
 const PANEL_WIDTH := 540.0
 
 static var open_for_join := false
@@ -31,6 +33,7 @@ var _table := Table.new()
 var _eights := EightsTable.new()
 var _fish := FishTable.new()
 var _murlan := MurlanTable.new()
+var _blackjack := BlackjackTable.new()
 var _podium := Podium.new()
 var _finder := Discovery.new()
 var _rooms_box := VBoxContainer.new()
@@ -110,7 +113,7 @@ func _ready() -> void:
 	_eights.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_eights.leave_pressed.connect(_exit_room)
 	_eights.hide()
-	for extra: Control in [_fish, _murlan]:
+	for extra: Control in [_fish, _murlan, _blackjack]:
 		extra.session = LanLobby
 		extra.set_as_top_level(true)
 		add_child(extra)
@@ -159,6 +162,7 @@ func _refresh() -> void:
 	_eights.show_match(state if game == "eights" else {})
 	_fish.show_match(state if game == "fish" else {})
 	_murlan.show_match(state if game == "murlan" else {})
+	_blackjack.show_match(state if game == "blackjack" else {})
 	_panel.visible = state.is_empty()
 	if not state.is_empty():
 		return
@@ -261,7 +265,13 @@ func _show_lobby() -> void:
 		_body.add_child(leader)
 	var scoreboard := Scoreboard.new()
 	_body.add_child(scoreboard)
+	for player in roster:
+		player.name = BotRow.list_name(player)
+		scoreboard.faces.append(int(player.get("face", 0)))
 	scoreboard.show_players(roster, LanLobby.local_player_id(), LanLobby.SERVER_ID)
+	var bots: Control = BotRow.room_row(LanLobby)
+	if bots != null:
+		_body.add_child(bots)
 	if LanLobby.is_hosting():
 		var can_start := seated >= Round.MIN_PLAYERS
 		var start := Style.button("Start Round" if can_start else "Waiting for players…", _start_round, true)
@@ -271,9 +281,11 @@ func _show_lobby() -> void:
 		_body.add_child(start)
 		if can_start:
 			# The lobby can rebuild twice in one frame; only focus a button that is still shown.
+			var start_ref: WeakRef = weakref(start)
 			(func() -> void:
-				if is_instance_valid(start) and start.is_inside_tree():
-					start.grab_focus()).call_deferred()
+				var button := start_ref.get_ref() as Button
+				if button != null and button.is_inside_tree():
+					button.grab_focus()).call_deferred()
 		if roster.any(func(player: Dictionary) -> bool: return int(player.get("rounds", 0)) > 0):
 			var end_night := Style.button("End the night 🏆", func() -> void: LanLobby.end_night())
 			end_night.custom_minimum_size.y = 48

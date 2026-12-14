@@ -76,6 +76,8 @@ static func record_solved() -> Dictionary:
 		SaveData.store("puzzle", "streak", run)
 		SaveData.store("puzzle", "best", maxi(run, int(SaveData.value("puzzle", "best", 0))))
 		SaveData.store("puzzle", "last", date)
+		load("res://ui/missions.gd").note("puzzle")
+		load("res://ui/xp.gd").add(40)
 	if String(SaveData.value("puzzle", "paid", "")) != date:
 		SaveData.store("puzzle", "paid", date)
 		Coins.add(REWARD)

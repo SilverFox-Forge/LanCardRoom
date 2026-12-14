@@ -5,7 +5,7 @@ extends RefCounted
 const SaveData = preload("res://ui/save_data.gd")
 const DEFAULT_FACE := 0
 const STAT_KEYS := ["games", "safe", "joker", "first"]
-const MODES := ["solo", "daily", "lan", "eights", "fish", "murlan"]
+const MODES := ["solo", "daily", "lan", "eights", "fish", "murlan", "blackjack"]
 
 
 ## True once the welcome screen has been completed. The LAN screen may have
@@ -43,6 +43,7 @@ static func record_game(mode: String, safe: bool, place: int) -> void:
 
 ## Count one reaction sent at a table (for the Social Butterfly achievement).
 static func count_reaction() -> void:
+	load("res://ui/missions.gd").note("reaction")
 	SaveData.store("stats", "reactions", reactions() + 1)
 	_check_achievements()
 

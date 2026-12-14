@@ -161,6 +161,8 @@ func request_play(round_id: int, turn: int, mask: int, mode: int) -> void:
 		done = cards.size() == 1 and _round.give(0, turn, cards[0])
 	else:
 		done = _round.play(0, turn, cards)
+		if done and Rules.classify(cards).get("kind", "") == "bomb":
+			load("res://ui/missions.gd").note("bomb")
 	if done:
 		_publish()
 

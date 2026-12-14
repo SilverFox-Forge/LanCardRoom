@@ -6,7 +6,7 @@ extends RefCounted
 const SaveData = preload("res://ui/save_data.gd")
 const ICON := "💰"
 ## Coins for a finished round by mode: [won or safe, lost].
-const PAYOUT := {"solo": [10, 2], "daily": [25, 5], "lan": [8, 3], "eights": [15, 3], "fish": [15, 3], "murlan": [15, 3]}
+const PAYOUT := {"solo": [10, 2], "daily": [25, 5], "lan": [8, 3], "eights": [15, 3], "fish": [15, 3], "murlan": [15, 3], "blackjack": [12, 3]}
 
 
 static func balance() -> int:
@@ -45,7 +45,10 @@ static func reward_round(mode: String, won: bool) -> int:
 	load("res://games/league/league.gd").add_result(won)
 	var candy: int = load("res://ui/event.gd").earn(won)
 	var extra := "  ·  +%d 🍬" % candy if candy > 0 else ""
-	_toast("+%d %s  ·  +%d league pts%s" % [amount, ICON, 3 if won else 1, extra])
+	var xp: int = load("res://ui/xp.gd").round_xp(won)
+	load("res://ui/xp.gd").add(xp)
+	load("res://ui/missions.gd").note_game(mode, won)
+	_toast("+%d %s  ·  +%d XP  ·  +%d league pts%s" % [amount, ICON, xp, 3 if won else 1, extra])
 	return amount
 
 

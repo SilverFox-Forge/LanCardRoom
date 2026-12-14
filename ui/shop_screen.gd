@@ -1,5 +1,5 @@
 extends Control
-## The shop: spend coins on card backs, table themes and boosters.
+## The shop, in tabs: card backs, tables, frames, card faces, titles, boosters and mystery packs.
 ## Items you own can be put in use here too.
 
 const Style = preload("res://ui/style.gd")
@@ -10,30 +10,19 @@ const CardArt = preload("res://games/old_maid/card_art.gd")
 const Themes = preload("res://ui/themes.gd")
 const Profile = preload("res://ui/profile.gd")
 const Frames = preload("res://ui/frames.gd")
+const CardFaces = preload("res://ui/card_faces.gd")
+const Titles = preload("res://ui/titles.gd")
+const Packs = preload("res://ui/packs.gd")
+const PackOpening = preload("res://ui/pack_opening.gd")
+const Prices = preload("res://ui/shop_prices.gd")
 const Boosters = preload("res://games/old_maid/boosters.gd")
 const MENU := "res://main_menu.tscn"
-const BOOSTER_PRICE := 40
 const THUMB := Vector2(120, 68)
+const TABS := ["Backs", "Tables", "Frames", "Faces", "Titles", "Boosters", "Packs"]
 
+static var tab := 0
 var _body: VBoxContainer
 var _coins: Label
-
-
-## The first six backs and four themes keep their old prices; the shop-only ones cost more.
-const NEW_BACK_PRICES := [300, 350, 400, 400, 450, 500]
-const NEW_THEME_PRICES := [700, 750, 850, 900]
-
-
-static func back_price(index: int) -> int:
-	if index >= CardArt.STAR_BACKS:
-		return NEW_BACK_PRICES[mini(index - CardArt.STAR_BACKS, NEW_BACK_PRICES.size() - 1)]
-	return 100 + 60 * index
-
-
-static func theme_price(index: int) -> int:
-	if index >= Themes.STAR_THEMES:
-		return NEW_THEME_PRICES[mini(index - Themes.STAR_THEMES, NEW_THEME_PRICES.size() - 1)]
-	return 250 * index
 
 
 func _ready() -> void:
@@ -47,35 +36,62 @@ func _build() -> void:
 	for child in _body.get_children():
 		child.queue_free()
 	_coins.text = Coins.text(Coins.balance())
-	_build_backs()
-	_build_themes()
-	_build_frames()
-	_build_boosters()
-	_body.add_child(Style.label("Earn coins by finishing any game. The daily challenge pays most.", 14, Style.SOFT_GOLD))
+	_build_tabs()
+	match tab:
+		0: _build_backs()
+		1: _build_themes()
+		2: _build_frames()
+		3: _build_faces()
+		4: _build_titles()
+		5: _build_boosters()
+		6: _build_packs()
+	_body.add_child(Style.label("Earn coins by finishing games, missions and the lucky wheel.", 14, Style.SOFT_GOLD))
 
 
-func _build_backs() -> void:
-	var box := Frame.section(_body, "Card backs", "Stars still unlock backs for free. Buy one to get it sooner.")
+func _build_tabs() -> void:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 6)
+	_body.add_child(row)
+	var group := ButtonGroup.new()
+	var on_style := Style.trim(Color("#286981"), Style.GOLD, 10)
+	for index in range(TABS.size()):
+		var button := Style.button(TABS[index], Callable())
+		button.toggle_mode = true
+		button.button_group = group
+		button.button_pressed = index == tab
+		button.custom_minimum_size = Vector2(0, 44)
+		button.add_theme_stylebox_override("pressed", on_style)
+		button.add_theme_stylebox_override("hover_pressed", on_style)
+		button.pressed.connect(func() -> void:
+			tab = index
+			_build())
+		row.add_child(button)
+
+
+func _grid(title: String, note: String) -> HFlowContainer:
+	var box := Frame.section(_body, title, note)
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 10)
 	box.add_child(row)
-	for index in range(mini(CardArt.total_backs(), CardArt.EVENT_FROM)):
+	return row
+
+
+func _build_backs() -> void:
+	var row := _grid("Card backs", "Stars still unlock the first backs for free. Buy one to get it sooner.")
+	for index in CardArt.shop_indices():
 		var art := CardArt.back(Vector2(64, 96), index)
 		art.custom_minimum_size = Vector2(64, 96)
 		var owned := CardArt.owns_back(index)
 		var used := owned and CardArt.chosen_back() == index
-		row.add_child(_item(art, CardArt.BACK_NAMES[index], owned, used, back_price(index),
-			_buy.bind("back_%d" % index, back_price(index)), _use.bind("card_back", index)))
+		row.add_child(_item(art, CardArt.BACK_NAMES[index], owned, used, Prices.back(index),
+			_buy.bind("back_%d" % index, Prices.back(index)), _use.bind("card_back", index)))
 
 
 func _build_themes() -> void:
-	var box := Frame.section(_body, "Table themes", "Changes the table in every game.")
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 12)
-	row.add_theme_constant_override("v_separation", 10)
-	box.add_child(row)
-	for index in range(mini(Themes.count(), Themes.EVENT_FROM)):
+	var row := _grid("Table themes", "Changes the table in every game.")
+	for index in Themes.shop_indices():
 		var thumb := TextureRect.new()
 		thumb.texture = Themes.texture(index)
 		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -83,18 +99,12 @@ func _build_themes() -> void:
 		thumb.custom_minimum_size = THUMB
 		var owned := Themes.owns(index)
 		var used := owned and Themes.chosen() == index
-		row.add_child(_item(thumb, Themes.theme_name(index), owned, used, theme_price(index),
-			_buy.bind("theme_%d" % index, theme_price(index)), _use.bind("table_theme", index)))
+		row.add_child(_item(thumb, Themes.theme_name(index), owned, used, Prices.theme(index),
+			_buy.bind("theme_%d" % index, Prices.theme(index)), _use.bind("table_theme", index)))
 
 
 func _build_frames() -> void:
-	if Frames.count() == 0:
-		return
-	var box := Frame.section(_body, "Avatar frames", "Shown around your portrait on the menu, profile and league.")
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 12)
-	row.add_theme_constant_override("v_separation", 10)
-	box.add_child(row)
+	var row := _grid("Avatar frames", "Shown around your portrait on the menu, profile and league.")
 	var plain: Control = preload("res://network/scoreboard.gd").round_portrait(Profile.face(), 56.0)
 	row.add_child(_item(plain, "None", true, Frames.chosen() == -1, 0, Callable(), _use_frame.bind(-1)))
 	for index in range(Frames.count()):
@@ -112,6 +122,47 @@ func _use_frame(index: int) -> void:
 	_build()
 
 
+func _build_faces() -> void:
+	var row := _grid("Card faces", "How the front of the cards looks at every table. Bold has strong colours that are easy to tell apart.")
+	for index in range(CardFaces.count()):
+		var pair := HBoxContainer.new()
+		pair.add_theme_constant_override("separation", 4)
+		for card in [39, 13]:
+			pair.add_child(CardArt.face_styled(card, Vector2(44, 66), index))
+		var owned := CardFaces.owns(index)
+		var used := owned and CardFaces.chosen() == index
+		row.add_child(_item(pair, CardFaces.style_name(index), owned, used, CardFaces.price(index),
+			_buy.bind("face_%d" % index, CardFaces.price(index)), _use_face.bind(index)))
+
+
+func _use_face(index: int) -> void:
+	CardFaces.choose(index)
+	Sfx.play("tap")
+	_build()
+
+
+func _build_titles() -> void:
+	var row := _grid("Titles", "Shown under your name on the profile. Others are earned from levels, achievements and the album.")
+	for entry: Array in Titles.LIST:
+		if entry[2] != "shop":
+			continue
+		var id: String = entry[0]
+		var tag := Style.label(entry[1], 17, Style.GOLD)
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tag.custom_minimum_size = Vector2(120, 0)
+		var owned := Titles.owns(id)
+		var used := owned and Titles.chosen() == id
+		row.add_child(_item(tag, "", owned, used, Titles.price(id),
+			_buy.bind("title_" + id, Titles.price(id)), _use_title.bind(id)))
+
+
+func _use_title(id: String) -> void:
+	Titles.choose(id)
+	Sfx.play("tap")
+	_build()
+
+
 func _build_boosters() -> void:
 	var box := Frame.section(_body, "Boosters", "Use them on your turn in Garden Journey levels.")
 	for kind: String in Boosters.KINDS:
@@ -122,10 +173,49 @@ func _build_boosters() -> void:
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(name)
-		var buy := Style.button("Buy  " + Coins.text(BOOSTER_PRICE), _buy_booster.bind(kind), true)
+		var buy := Style.button("Buy  " + Coins.text(Prices.BOOSTER), _buy_booster.bind(kind), true)
 		buy.custom_minimum_size = Vector2(130, 44)
-		buy.disabled = Coins.balance() < BOOSTER_PRICE
+		buy.disabled = Coins.balance() < Prices.BOOSTER
 		line.add_child(buy)
+
+
+func _build_packs() -> void:
+	var left := Packs.pool().size()
+	var box := Frame.section(_body, "Mystery packs", "A random back, table, frame, card face or title you do not own yet. Cheaper items are more likely. %s" % (
+		"%d items left to find." % left if left > 0 else "You own everything: a pack pays %d coins back." % Packs.REFUND))
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 14)
+	box.add_child(line)
+	var art: Control
+	if ResourceLoader.exists(Packs.ART):
+		var picture := TextureRect.new()
+		picture.texture = load(Packs.ART)
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.custom_minimum_size = Vector2(84, 118)
+		art = picture
+	else:
+		art = Style.label("🎴 ?", 44, Style.GOLD)
+	line.add_child(art)
+	var buttons := VBoxContainer.new()
+	buttons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 8)
+	line.add_child(buttons)
+	var buy := Style.button("Open a pack  " + Coins.text(Packs.PRICE), _open_pack.bind(false), true)
+	buy.custom_minimum_size = Vector2(0, 50)
+	buy.disabled = Coins.balance() < Packs.PRICE
+	buttons.add_child(buy)
+	var free := Style.button("Open a free pack  ×%d" % Packs.free_count(), _open_pack.bind(true))
+	free.custom_minimum_size = Vector2(0, 46)
+	free.disabled = Packs.free_count() < 1
+	buttons.add_child(free)
+
+
+func _open_pack(use_free: bool) -> void:
+	if get_node_or_null("PackOpening") != null:
+		return
+	PackOpening.popup(self, use_free, _build)
 
 
 ## One shop tile: the picture, its name, and Buy, Use or In use.
@@ -137,9 +227,10 @@ func _item(art: Control, title: String, owned: bool, used: bool, price: int, buy
 	holder.custom_minimum_size = Vector2(132, 100)
 	holder.add_child(art)
 	item.add_child(holder)
-	var caption := Style.label(title, 14, Style.CREAM)
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	item.add_child(caption)
+	if not title.is_empty():
+		var caption := Style.label(title, 14, Style.CREAM)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		item.add_child(caption)
 	var button: Button
 	if used:
 		button = Style.button("✓ In use", func() -> void: pass)
@@ -174,7 +265,7 @@ func _use(pref: String, index: int) -> void:
 
 
 func _buy_booster(kind: String) -> void:
-	if not Coins.spend(BOOSTER_PRICE):
+	if not Coins.spend(Prices.BOOSTER):
 		return
 	Boosters.add(kind)
 	Sfx.play("unlock")

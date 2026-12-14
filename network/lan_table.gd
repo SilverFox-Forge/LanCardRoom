@@ -15,6 +15,7 @@ const Hud = preload("res://network/table_hud.gd")
 const TableHand = preload("res://network/table_hand.gd")
 const Extras = preload("res://network/table_extras.gd")
 const ScoreOverlay = preload("res://network/score_overlay.gd")
+const Layout = preload("res://ui/table_layout.gd")
 const GOLD := Style.GOLD
 const INK := Style.INK
 const AIM_LIFT := 20.0
@@ -37,6 +38,11 @@ var _scores_button: Button
 var _points := {}
 var _fans := {}
 var _reacting := false
+var _lay: RefCounted
+## Your hand: card size, and the strip it needs above the bottom edge (cards, lift, arc).
+const HAND_CARD := Vector2(108, 150)
+const HAND_STRIP := 186.0
+const TOOLS_WIDTH := 96.0
 
 
 func _ready() -> void:
@@ -92,8 +98,8 @@ func show_match(view: Dictionary) -> void:
 		_last_event = event
 	_update_timer()
 	var points := _render()
-	var hand := _point(Vector2(0.53, 0.82))
-	_fx.play(prev, view, points, _point(_pile_anchor()), hand)
+	var hand := _hand_point()
+	_fx.play(prev, view, points, _lay.centre, hand)
 	var move := Fx.shout(prev, view)
 	if not view.get("guided", false) or move.get("joker", false):
 		Hud.shout(_fx, view, move, points, hand)
@@ -161,32 +167,29 @@ func _render() -> Dictionary:
 	# A watcher has no seat: seat 0 takes the near place and every hand stays face down.
 	var watching := _watching()
 	var your_seat: int = maxi(0, _view.your_seat)
-	var table_seats := _seat_positions(_view.seat_names.size(), portrait)
+	var count_seats: int = _view.seat_names.size()
+	_lay = Layout.new(size, count_seats, {"hand": HAND_STRIP, "right": TOOLS_WIDTH, "near": your_seat})
+	_fx.placer = _lay.bubble_for_seat
 	var can_draw := _your_turn()
-	for offset in range(table_seats.size()):
-		var seat: int = (your_seat + offset) % table_seats.size()
-		var pos: Vector2 = table_seats[offset]
-		points[seat] = _point(pos)
+	for offset in range(count_seats):
+		var seat: int = (your_seat + offset) % count_seats
+		var pos: Vector2 = _lay.seats[offset]
+		points[seat] = pos
 		_add_seat(seat, pos)
 		var count: int = _view.hand_sizes[seat]
 		if offset > 0 and count > 0 and not (can_draw and seat == _view.target_seat):
-			_add_hidden_hand(seat, pos, count, portrait)
+			_add_hidden_hand(seat, offset, count)
 
-	var target_position := Vector2.ZERO
-	var wide_draw := false
-	if can_draw:
-		target_position = table_seats[posmod(_view.target_seat - your_seat, table_seats.size())]
-		wide_draw = not portrait and _view.hand_sizes[_view.target_seat] > 8
-	var crowded := can_draw and (portrait or wide_draw)
-	_add_discard(portrait, wide_draw, crowded)
+	_add_discard(can_draw)
 	if watching:
-		_add_watched_hand(portrait)
+		_add_watched_hand()
 	else:
-		_add_personal_hand(portrait, wide_draw)
+		_add_personal_hand()
 	if not portrait and size.x / size.y > 1.65 and size.x / size.y < 1.9:
 		_add_foreground_rail()
 	if can_draw:
-		_add_draw_choices(target_position, portrait, wide_draw)
+		_add_draw_choices()
+	var crowded := can_draw
 	if _view.loser_seat != Round.NO_SEAT:
 		_add_result()
 	else:
@@ -194,7 +197,7 @@ func _render() -> Dictionary:
 		_prompt = prompt[0]
 		_prompt_text = prompt[1]
 		if watching:
-			Extras.watch_chip(_pieces, Vector2(0.5, 0.64))
+			Extras.watch_chip(_pieces, _lay.frac(Vector2(_lay.centre.x, _lay.middle.end.y - 24.0)))
 	# Keep seat names readable above any fan of cards.
 	for column in _pieces.get_children():
 		if column.is_in_group("seat_column"):
@@ -202,26 +205,10 @@ func _render() -> Dictionary:
 	for seat: int in _view.get("leader_seats", []):
 		if points.has(seat):
 			Extras.crown(_pieces, points[seat] - Vector2(0, 12), 36.0)
-	Extras.reaction_bar(_pieces, session, _seat_positions(_view.seat_names.size(), portrait)[0], _reacting, _toggle_reactions)
+	Extras.reaction_bar(_pieces, session, _lay.frac(_lay.own()), _reacting, _toggle_reactions, Layout.REACT)
 	_update_timer()
 	_points = points
 	return points
-
-
-func _seat_positions(count: int, portrait: bool) -> Array:
-	var own := Vector2(0.145, 0.87 if portrait else 0.80)
-	# Side and top seats sit clear of the top bar, so portraits never cover it.
-	var right := Vector2(0.88, 0.32 if portrait else 0.35)
-	var left := Vector2(0.106, 0.32 if portrait else 0.35)
-	if count <= 3:
-		return [own, right] if count == 2 else [own, right, left]
-	if count == 4:
-		return [own, right, Vector2(0.40, 0.215), left]
-
-	var seats: Array[Vector2] = [own, right, Vector2(0.69, 0.215), Vector2(0.32, 0.215), left]
-	if count == 6:
-		seats.insert(1, Vector2(0.86, 0.72))
-	return seats
 
 
 func _add_seat(seat: int, center: Vector2) -> void:
@@ -230,7 +217,8 @@ func _add_seat(seat: int, center: Vector2) -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 2)
 	_pieces.add_child(column)
-	_place(column, center, Vector2(132, 86))
+	_place(column, _lay.frac(center), Layout.BOX)
+	column.grow_vertical = Control.GROW_DIRECTION_BOTH
 	# Moved above every fan of cards once the table is built.
 	column.add_to_group("seat_column")
 	var away: bool = Array(_view.get("away_seats", [])).has(seat)
@@ -293,44 +281,8 @@ func _add_seat(seat: int, center: Vector2) -> void:
 	column.add_child(name)
 
 
-func _seat_fan(seat: Vector2, portrait: bool, expanded: bool) -> Container:
-	var fan := Fan.new()
-	fan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fan.card_size = Vector2(52, 82) if expanded else Vector2(49, 77)
-	fan.spacing = 43 if expanded else 24
-	fan.sweep = 8
-	fan.arc_height = 3
-	var center := seat
-	var width := 285.0 if expanded else 190.0
-	if seat.y < 0.22:
-		if portrait:
-			center.y += 0.085
-		elif _view.seat_names.size() == 4:
-			center = Vector2(0.57, 0.195)
-		else:
-			center.x += 0.15 if seat.x > 0.5 else -0.15
-			center.y -= 0.02
-	elif seat.y > 0.6:
-		# The near-right seat of a full table fans above its portrait, clear of your hand.
-		center = Vector2(seat.x - 0.09, seat.y - 0.16)
-		width = 240.0 if expanded else 170.0
-	else:
-		var inward := 1.0 if seat.x < 0.5 else -1.0
-		center.x += (0.115 if expanded else (0.14 if portrait else 0.12)) * inward
-		center.y = minf(seat.y + (0.145 if expanded else 0.09), 0.70)
-		fan.tilt = -25 * inward
-		fan.slope = -0.86 * inward
-		fan.sweep = 9
-	if portrait:
-		width *= 0.82
-		fan.card_size *= 0.8
-	_pieces.add_child(fan)
-	_place(fan, center, Vector2(width, 92))
-	return fan
-
-
-func _add_hidden_hand(seat: int, pos: Vector2, count: int, portrait: bool) -> void:
-	var fan := _seat_fan(pos, portrait, false)
+func _add_hidden_hand(seat: int, offset: int, count: int) -> void:
+	var fan := Extras.seat_fan(_pieces, _lay, offset, count, 0)
 	_fans[seat] = fan
 	var aimed: int = _view.get("aim_slot", -1) if seat == _view.target_seat else -1
 	for index in range(count):
@@ -347,38 +299,53 @@ func _add_hidden_hand(seat: int, pos: Vector2, count: int, portrait: bool) -> vo
 			CardArt.add_back_art(back)
 
 
-func _pile_anchor() -> Vector2:
-	return Vector2(0.50, 0.39)
+## Room for a box (the boss's line) beside a seat; empty when there is none.
+func bubble_spot(seat: int, box: Vector2) -> Rect2:
+	return _lay.bubble_for_seat(seat, box) if _lay != null else Rect2()
 
 
-func _add_discard(portrait: bool, wide_draw: bool, crowded: bool) -> void:
+func _hand_point() -> Vector2:
+	if _lay == null:
+		return _point(Vector2(0.53, 0.82))
+	return Vector2((_lay.hand_left + _lay.hand_right) * 0.5, _lay.hand_top + 70.0)
+
+
+## The last pair in the middle. While you draw it moves to the top of the open felt.
+func _add_discard(drawing: bool) -> void:
 	var pair := Fan.new()
-	pair.card_size = Vector2(60, 86) if portrait else Vector2(72, 100)
+	var middle: Rect2 = _lay.middle
+	pair.card_size = Vector2(72, 100) if middle.size.y > 300.0 or not drawing else Vector2(58, 80)
 	pair.spacing = 45
 	pair.sweep = 9
 	pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pieces.add_child(pair)
-	_place(pair, Vector2(0.50, 0.35 if wide_draw else (0.395 if portrait else 0.391)), Vector2(156, 108))
+	var box := Vector2(156, pair.card_size.y + 8.0)
+	var at: Vector2 = _lay.centre - Vector2(0, 20)
+	if drawing:
+		at.y = middle.position.y + box.y * 0.5
+	_place(pair, _lay.frac(at), box)
 	for card: int in _view.last_pair:
 		pair.add_child(CardArt.face(card, pair.card_size))
-	if not crowded:
-		_badge("Pairs: %d" % _view.discarded_pairs, Vector2(0.50, 0.536), 113)
+	if not drawing:
+		_badge("Pairs: %d" % _view.discarded_pairs, _lay.frac(at + Vector2(0, box.y * 0.5 + 22.0)), 113)
 
 
-func _add_personal_hand(portrait: bool, wide_draw: bool) -> void:
+func _add_personal_hand() -> void:
 	var hand := TableHand.new()
-	var card_size := Vector2(79, 110) if portrait else (Vector2(100, 110) if wide_draw else Vector2(108, 150))
-	hand.setup(session, _view, card_size, 31 if portrait else 63)
+	var width: float = _lay.hand_right - _lay.hand_left
+	var count: int = maxi(1, _view.hand.size())
+	# Comfortable overlap: wide steps for a short hand, never past the strip.
+	var spacing := clampf((width - HAND_CARD.x - 16.0) / maxf(1.0, count - 1.0), 44.0, HAND_CARD.x * 0.72)
+	hand.setup(session, _view, HAND_CARD, spacing)
 	hand.selection_changed.connect(_render)
 	_pieces.add_child(hand)
-	var full: bool = _view.seat_names.size() == 6
-	var width := size.x * (0.68 if portrait else (0.56 if full else 0.66))
-	var x := 0.49 if full and not portrait else 0.53
-	_place(hand, Vector2(x, 0.88 if portrait else (0.85 if wide_draw else 0.80)), Vector2(width, 150))
+	var used := minf(width, HAND_CARD.x + spacing * (count - 1) + 40.0)
+	var centre := Vector2((_lay.hand_left + _lay.hand_right) * 0.5, size.y - 8.0 - HAND_CARD.y * 0.5)
+	_place(hand, _lay.frac(centre), Vector2(used, HAND_CARD.y))
 	if _view.loser_seat == Round.NO_SEAT and _view.hand.size() > 1:
 		var tools := TableHand.tools(session, _view)
 		_pieces.add_child(tools)
-		_place(tools, Vector2(0.145, 0.665 if not portrait else 0.73), Vector2(156, 40))
+		_place(tools, _lay.frac(Vector2(size.x - TOOLS_WIDTH * 0.5 - 6.0, size.y - 64.0)), Vector2(TOOLS_WIDTH - 8.0, 98.0))
 
 
 func _toggle_reactions() -> void:
@@ -387,18 +354,18 @@ func _toggle_reactions() -> void:
 
 
 ## A watcher sees the near seat's hand face down where their own hand would be.
-func _add_watched_hand(portrait: bool) -> void:
+func _add_watched_hand() -> void:
 	var count: int = _view.hand_sizes[0]
 	if count == 0:
 		return
 	var fan := Fan.new()
 	fan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fan.card_size = Vector2(60, 92) if portrait else Vector2(72, 108)
+	fan.card_size = Vector2(72, 108)
 	fan.spacing = 28
 	fan.sweep = 8
 	fan.arc_height = 6
 	_pieces.add_child(fan)
-	_place(fan, Vector2(0.53, 0.86), Vector2(size.x * 0.5, 120))
+	_place(fan, _lay.frac(_hand_point() + Vector2(0, 30)), Vector2(_lay.hand_right - _lay.hand_left, 120))
 	_fans[0] = fan
 	for index in range(count):
 		var back := Control.new()
@@ -413,8 +380,8 @@ func _add_watched_hand(portrait: bool) -> void:
 func _show_reaction(seat: int, emoji: String) -> void:
 	if _view.is_empty():
 		return
-	var at := Hud.bubble_point(_view, seat, _points, _point(Vector2(0.53, 0.82)))
-	_fx.pop_emoji(emoji, at)
+	var at := Hud.bubble_point(_view, seat, _points, _hand_point())
+	_fx.pop_emoji(emoji, _lay.emoji_point(seat, at) if _lay != null else at)
 
 
 func _show_watcher_reaction(player_name: String, emoji: String) -> void:
@@ -432,10 +399,11 @@ func _wiggle_arranged(prev: Dictionary, view: Dictionary) -> void:
 		if after[seat] != before[seat] and seat != view.your_seat and _fans.has(seat):
 			var fan: Control = _fans[seat]
 			fan.pivot_offset = fan.size * 0.5
+			var base: float = fan.get_meta("turn", 0.0)
 			var shake := fan.create_tween()
 			for step in range(5):
-				shake.tween_property(fan, "rotation_degrees", 5.0 if step % 2 == 0 else -5.0, 0.07)
-			shake.tween_property(fan, "rotation_degrees", 0.0, 0.07)
+				shake.tween_property(fan, "rotation_degrees", base + (5.0 if step % 2 == 0 else -5.0), 0.07)
+			shake.tween_property(fan, "rotation_degrees", base, 0.07)
 			Sfx.play("card", 1.4)
 
 
@@ -452,25 +420,30 @@ func _add_foreground_rail() -> void:
 	rail.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-func _add_draw_choices(target: Vector2, portrait: bool, wide_draw: bool) -> void:
+## The cards you may draw, face down in the open felt under the last pair, nudged toward the
+## player you draw from. Rows wrap, so they never reach another seat or your hand.
+func _add_draw_choices() -> void:
 	var count: int = _view.hand_sizes[_view.target_seat]
-	var cards: Container
-	var card_size: Vector2
-	var width := size.x * (0.79 if portrait else 0.93)
-	if portrait or wide_draw:
-		var flow := HFlowContainer.new()
-		flow.alignment = FlowContainer.ALIGNMENT_CENTER
-		flow.add_theme_constant_override("h_separation", 8)
-		flow.add_theme_constant_override("v_separation", 6)
-		flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_pieces.add_child(flow)
-		_place(flow, Vector2(0.5, 0.55 if portrait else 0.53), Vector2(width, 0), Vector2(0.5, 0))
-		cards = flow
-		card_size = Vector2(65, 76) if portrait else Vector2(46, 58)
-	else:
-		cards = _seat_fan(target, false, true)
-		card_size = Vector2(52, 82)
-
+	var middle: Rect2 = _lay.middle
+	var top: float = middle.position.y + (88.0 if middle.size.y <= 300.0 else 108.0) + 8.0
+	var room := Rect2(middle.position.x, top, middle.size.x, middle.end.y - top)
+	var card_size := Vector2(52, 74)
+	var per_row := maxi(1, floori((room.size.x + 8.0) / (card_size.x + 8.0)))
+	if ceili(count / float(per_row)) * (card_size.y + 6.0) > room.size.y:
+		card_size = Vector2(46, 60)
+		per_row = maxi(1, floori((room.size.x + 8.0) / (card_size.x + 8.0)))
+	var columns := mini(count, per_row)
+	var width := columns * (card_size.x + 8.0)
+	var toward: Vector2 = _points.get(_view.target_seat, _lay.centre) if _points.has(_view.target_seat) else _lay.centre
+	var x := clampf(lerpf(_lay.centre.x, toward.x, 0.3), room.position.x + width * 0.5, room.end.x - width * 0.5)
+	var flow := HFlowContainer.new()
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 6)
+	flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pieces.add_child(flow)
+	_place(flow, _lay.frac(Vector2(x, room.position.y)), Vector2(width, 0), Vector2(0.5, 0))
+	var cards: Container = flow
 	for slot in range(count):
 		var back := _button("", _choose_card.bind(_view.round_id, _view.turn, slot))
 		back.custom_minimum_size = card_size

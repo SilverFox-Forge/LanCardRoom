@@ -14,6 +14,12 @@ const LIST := [
 	["Crown", "res://assets/shop/frame_crown.png", 450],
 	["Fire", "res://assets/shop/frame_fire.png", 500],
 	["Rainbow", "res://assets/shop/frame_rainbow.png", 600],
+	["Hearts", "res://assets/shop2/frame_hearts.png", 250],
+	["Stars", "res://assets/shop2/frame_stars.png", 300],
+	["Leaves", "res://assets/shop2/frame_leaves.png", 300],
+	["Ocean", "res://assets/shop2/frame_ocean.png", 400],
+	["Neon", "res://assets/shop2/frame_neon.png", 550],
+	["Dragon", "res://assets/shop2/frame_dragon.png", 650],
 ]
 ## The frame is this many times the portrait's diameter, so its hole fits the portrait.
 const SCALE := 1.42

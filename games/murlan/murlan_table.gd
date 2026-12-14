@@ -24,15 +24,8 @@ const ScoreOverlay = preload("res://network/score_overlay.gd")
 const Motion = preload("res://games/murlan/murlan_motion.gd")
 const Overlays = preload("res://games/murlan/murlan_overlays.gd")
 const RESULT_PAUSE := 2.4
-const OWN_SEAT := Vector2(0.075, 0.8)
-const CENTRE := Vector2(0.5, 0.44)
 const ACTION_WIDTH := 150.0
-## Opponent seat positions (left to right, clockwise from you) by opponent count.
-const OPPONENTS := {
-	1: [Vector2(0.5, 0.2)],
-	2: [Vector2(0.2, 0.24), Vector2(0.8, 0.24)],
-	3: [Vector2(0.085, 0.42), Vector2(0.5, 0.2), Vector2(0.915, 0.42)],
-}
+const Layout = preload("res://ui/table_layout.gd")
 const PLACES := ["1st", "2nd", "3rd", "4th"]
 
 var session: Node
@@ -60,6 +53,7 @@ var _seen_round := -1
 var _seen_moves := -1
 var _result_round := -1
 var _reacting := false
+var _lay: RefCounted
 var _selected: Array[int] = []
 
 
@@ -170,20 +164,23 @@ func _render() -> void:
 	_card = Vector2(height * 0.7, height)
 	_points.clear()
 	_seat_spots.clear()
-	_points.centre = _point(CENTRE)
 	var count: int = _view.seat_names.size()
-	var spots: Array = OPPONENTS[count - 1]
 	var near := maxi(0, _view.your_seat)
+	# The hand, its lift and the verdict line above it.
+	_lay = Layout.new(size, count, {"hand": _card.y * 1.22 + 46.0, "right": ACTION_WIDTH, "near": near,
+		"fan_card": Vector2(28, 41) if small else Vector2(34, 49)})
+	_fx.placer = _lay.bubble_for_seat
+	_points.centre = _lay.centre
 	_add_centre()
-	_add_seat(near, OWN_SEAT, small)
-	for index in range(spots.size()):
-		var seat := (near + 1 + index) % count
-		_add_fan(seat, spots[index], small)
-		_add_seat(seat, spots[index], small)
+	for offset in range(count):
+		var seat := (near + offset) % count
+		if offset > 0 and _view.hand_sizes[seat] > 0:
+			Extras.seat_fan(_pieces, _lay, offset, _view.hand_sizes[seat], _view.hand_sizes[seat], 6.0 if small else 7.0)
+		_add_seat(seat, _lay.seats[offset], small)
 	if _watching():
 		_add_watched_hand(near, small)
 		if not _view.finished:
-			Extras.watch_chip(_pieces, Vector2(0.5, 0.75))
+			Extras.watch_chip(_pieces, _lay.frac(Vector2(_lay.centre.x, _lay.middle.end.y - 24.0)))
 	else:
 		_add_hand()
 		_add_actions()
@@ -192,8 +189,12 @@ func _render() -> void:
 		if _points.has(seat):
 			Extras.crown(_pieces, _points[seat] - Vector2(0, 14), 32.0)
 	preload("res://games/murlan/murlan_team_ui.gd").decorate(_pieces, _view, _points)
-	Extras.reaction_bar(_pieces, session, OWN_SEAT, _reacting, _toggle_reactions, Vector2(54, -64))
-	_points[near] = _point(OWN_SEAT)
+	Extras.reaction_bar(_pieces, session, _lay.frac(_lay.own()), _reacting, _toggle_reactions, Layout.REACT)
+
+
+## Room for a box (the boss's line) beside a seat; empty when there is none.
+func bubble_spot(seat: int, box: Vector2) -> Rect2:
+	return _lay.bubble_for_seat(seat, box) if _lay != null else Rect2()
 
 
 func _add_seat(seat: int, pos: Vector2, small: bool) -> void:
@@ -238,8 +239,9 @@ func _add_seat(seat: int, pos: Vector2, small: bool) -> void:
 	tag.add_theme_stylebox_override("normal", Style.trim(Style.INK, Style.GOLD if active else Style.TEAL_EDGE, 10, 3))
 	column.add_child(tag)
 	_pieces.add_child(column)
-	_place(column, pos, Vector2(140, diameter + 34.0))
-	_points[seat] = _point(pos)
+	_place(column, _lay.frac(pos), Layout.BOX)
+	column.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_points[seat] = pos
 	_seat_spots[seat] = pos
 	var badge := ""
 	var good := false
@@ -254,33 +256,7 @@ func _add_seat(seat: int, pos: Vector2, small: bool) -> void:
 		pill.add_theme_stylebox_override("normal", Style.trim(Style.GOLD if good else Color(0.3, 0.33, 0.4, 0.92), Color("#fff2b0") if good else Style.TEAL_EDGE, 10, 2))
 		_pieces.add_child(pill)
 		pill.reset_size()
-		pill.position = _point(pos) + Vector2(diameter * 0.5 - 4.0, -diameter * 0.5 - 2.0)
-
-
-## An opponent's hand as a small face-down fan beside their portrait, toward the table centre.
-func _add_fan(seat: int, pos: Vector2, small: bool) -> void:
-	var count: int = _view.hand_sizes[seat]
-	if count == 0:
-		return
-	var fan := Fan.new()
-	fan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fan.card_size = Vector2(28, 41) if small else Vector2(34, 49)
-	fan.spacing = 6 if small else 7
-	fan.sweep = 10
-	fan.arc_height = 3
-	var inward := 1.0 if pos.x <= 0.5 else -1.0
-	var width := minf(fan.card_size.x + (count - 1) * fan.spacing + 12.0, 110.0 if small else 130.0)
-	fan.tilt = 6.0 * inward
-	_pieces.add_child(fan)
-	var reach := (27.0 if small else 32.0) + 12.0 + width * 0.5
-	var center := _point(pos) + Vector2(reach * inward, 10.0)
-	fan.position = center - Vector2(width, fan.card_size.y + 12.0) * 0.5
-	fan.size = Vector2(width, fan.card_size.y + 12.0)
-	for index in range(count):
-		var back := Control.new()
-		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		fan.add_child(back)
-		CardArt.add_back_art(back)
+		pill.position = pos + Layout.FACE + Vector2(diameter * 0.5 - 4.0, -diameter * 0.5 - 2.0)
 
 
 func _trick_card() -> Vector2:
@@ -288,7 +264,7 @@ func _trick_card() -> Vector2:
 
 
 func _trick_width() -> float:
-	return minf(size.x * 0.5, 560.0)
+	return minf(_lay.middle.size.x - 20.0, 560.0) if _lay != null else minf(size.x * 0.5, 560.0)
 
 
 ## The middle: the exchange notice, the play to beat (and the one under it), or who leads.
@@ -321,7 +297,7 @@ func _add_centre() -> void:
 	line.add_theme_stylebox_override("normal", Style.trim(Color(0.04, 0.1, 0.2, 0.78), Style.TEAL_EDGE, 10, 4))
 	_pieces.add_child(line)
 	var below := 0.0 if trick.is_empty() else _trick_card().y * 0.5 + 18.0
-	_place(line, CENTRE + Vector2(0, below / size.y), Vector2(minf(size.x * 0.45, 380.0), 28))
+	_place(line, _lay.frac(centre + Vector2(0, below)), Vector2(minf(_lay.middle.size.x, 380.0), 28))
 
 
 func _add_trick_cards(cards: Array, at: Vector2, scale_by: float, alpha: float) -> Control:
@@ -343,13 +319,13 @@ func _add_trick_cards(cards: Array, at: Vector2, scale_by: float, alpha: float) 
 func _add_hand() -> void:
 	var hand: Array = _view.hand
 	var lift := _card.y * 0.22
-	var left := size.x * 0.15
-	var right := size.x - ACTION_WIDTH - 10.0
+	var left: float = _lay.hand_left
+	var right: float = _lay.hand_right
 	var avail := right - left
 	var count := hand.size()
 	var step := _card.x + 4.0
 	if count > 1:
-		step = clampf((avail - _card.x) / (count - 1), 16.0, _card.x + 4.0)
+		step = clampf((avail - _card.x) / (count - 1), minf(44.0, (avail - _card.x) / (count - 1)), _card.x + 4.0)
 	var width := _card.x + step * maxf(0.0, count - 1.0)
 	var start := left + (avail - width) * 0.5
 	var top := size.y - 6.0 - _card.y - lift
@@ -546,11 +522,8 @@ func _bubble_point(seat: Variant) -> Vector2:
 	if not (seat is int) or seat == _view.get("your_seat", -1) or not _points.has(seat):
 		var hand: Vector2 = _points.get("hand", _point(Vector2(0.5, 0.85)))
 		return Vector2(hand.x, float(_points.get("hand_top", hand.y - 60.0)) - 40.0)
-	var at: Vector2 = _points[seat]
-	var spot: Vector2 = _seat_spots.get(seat, Vector2(0.5, 0.5))
-	if spot.y < 0.3:
-		return at + Vector2(0, 92)
-	return at + Hud.BUBBLE_LIFT - Vector2(0, 8)
+	var rect: Rect2 = _lay.bubble_for_seat(seat, Vector2(160, 34))
+	return Vector2(rect.get_center().x, rect.end.y) if rect.has_area() else _points[seat] + Hud.BUBBLE_LIFT
 
 
 func _toggle_reactions() -> void:
@@ -561,7 +534,7 @@ func _toggle_reactions() -> void:
 func _show_reaction(seat: int, emoji: String) -> void:
 	if _view.is_empty() or not visible:
 		return
-	_fx.pop_emoji(emoji, _bubble_point(seat) + Vector2(0, -20))
+	_fx.pop_emoji(emoji, _lay.emoji_point(seat, _bubble_point(seat) + Vector2(0, -20)))
 
 
 func _show_watcher_reaction(player_name: String, emoji: String) -> void:

@@ -14,11 +14,14 @@ const THEMES := [
 	["Candy", "res://assets/shop/table_candy.png"],
 	["Space", "res://assets/shop/table_space.png"],
 	["Christmas", "res://assets/event/table_christmas.png"],
+	["Jungle", "res://assets/shop2/table_jungle.png"],
+	["Library", "res://assets/shop2/table_library.png"],
 ]
 ## Only the first STAR_THEMES themes unlock with stars; the rest are shop-only.
 const STAR_THEMES := 4
 ## Themes from this index on come from the Winter Festival (ui/event.gd): never sold in the shop.
 const EVENT_FROM := 8
+const EVENT_COUNT := 1
 static var _textures := {}
 
 
@@ -47,9 +50,22 @@ static func stars_needed(index: int) -> int:
 
 ## What a locked theme needs: stars for the first STAR_THEMES, otherwise the shop.
 static func lock_text(index: int) -> String:
-	if index >= EVENT_FROM:
+	if is_event(index):
 		return "Winter Festival"
 	return "★ %d" % stars_needed(index) if index < STAR_THEMES else "Shop"
+
+
+static func is_event(index: int) -> bool:
+	return index >= EVENT_FROM and index < EVENT_FROM + EVENT_COUNT
+
+
+## Themes shown in the shop and album: every theme in this build except the event one.
+static func shop_indices() -> Array[int]:
+	var list: Array[int] = []
+	for index in range(count()):
+		if not is_event(index):
+			list.append(index)
+	return list
 
 
 ## A theme is yours when stars unlocked it or you bought it in the shop.

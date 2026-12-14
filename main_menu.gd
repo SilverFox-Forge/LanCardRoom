@@ -18,15 +18,19 @@ const Parts = preload("res://ui/menu_parts.gd")
 const MenuSpot = preload("res://ui/menu_spot.gd")
 const Ambience = preload("res://ui/menu_ambience.gd")
 const Event = preload("res://ui/event.gd")
+const Xp = preload("res://ui/xp.gd")
+const Titles = preload("res://ui/titles.gd")
+const RewardsScreen = preload("res://ui/rewards_screen.gd")
 const SETTINGS := "res://ui/settings_screen.tscn"
 const OLD_MAID := "res://games/old_maid/solo_screen.tscn"
 const CRAZY_EIGHTS := "res://games/crazy_eights/eights_screen.tscn"
 const GO_FISH := "res://games/go_fish/fish_screen.tscn"
 const MURLAN := "res://games/murlan/murlan_screen.tscn"
+const BLACKJACK := "res://games/blackjack/blackjack_screen.tscn"
 const SHOP := "res://ui/shop_screen.tscn"
 const EVENT := "res://ui/event_screen.tscn"
 const PROFILE := "res://ui/profile_screen.tscn"
-const LEAGUE := "res://games/league/league_screen.tscn"
+const REWARDS := "res://ui/rewards_screen.tscn"
 const SOLO_SCRIPT := "res://games/old_maid/solo_screen.gd"
 const JOKER := 52
 const BACK := MenuSpot.BACK
@@ -39,7 +43,7 @@ var _daily: Button
 var _host: Button
 var _join: Button
 var _shop: Button
-var _league: Button
+var _rewards: Button
 var _puzzle: Button
 var _chip: Button
 var _coins: Button
@@ -75,6 +79,8 @@ func _ready() -> void:
 		add_child(welcome)
 	elif DailyChest.available():
 		_open_chest.call_deferred()
+	elif Xp.has_pending():
+		_open_level_up.call_deferred()
 	else:
 		_focus_primary.call_deferred()
 
@@ -114,7 +120,16 @@ func _open_chest() -> void:
 	if not has_node("DailyChest"):
 		DailyChest.popup(self, func() -> void:
 			_refresh_coins()
-			_focus_primary())
+			_open_level_up())
+
+
+## Level-ups earned since the menu was last seen; the daily gift popup comes first.
+func _open_level_up() -> void:
+	var after := func() -> void:
+		_refresh_coins()
+		_focus_primary()
+	if not Xp.popup_if_pending(self, after):
+		_focus_primary()
 
 
 func _focus_primary() -> void:
@@ -171,6 +186,7 @@ func _build_spots() -> void:
 		["Crazy Eights", "Match the suit or rank", Parts.game_info("eights", "eights"), Color("#ef6f5a"), [20, 46, 33], "", CRAZY_EIGHTS, true],
 		["Go Fish", "Ask, fish, make sets", Parts.game_info("fish", "fish"), Color("#41aee0"), [6, 19, BACK], "🐟", GO_FISH, true],
 		["Murlan", "Climb past the table", Parts.game_info("murlan", "murlan") if murlan_ready else "Coming soon", Color("#7ccc62"), [35, 36, 37], "", MURLAN, murlan_ready],
+		["Blackjack", "Beat the dealer to 21", Parts.game_info("blackjack", "blackjack"), Color("#e8b04a"), [0, 49, BACK], "", BLACKJACK, true],
 	]
 	for index in range(games.size()):
 		var entry: Array = games[index]
@@ -198,11 +214,11 @@ func _build_dock() -> void:
 	_host = Parts.tile("📡", "Host LAN", "Start a room", _open_lan.bind(false))
 	_join = Parts.tile("🤝", "Join LAN", "Sit at a friend's table", _open_lan.bind(true))
 	_shop = Parts.tile("🛒", "Shop", "Backs & tables", _go.bind(SHOP))
-	var rank := League.your_rank(League.standings())
-	var league_sub := "Prize waiting!" if int(League.pending().get("coins", 0)) > 0 else "Rank #%d this week" % rank
-	_league = Parts.tile("🏆", "League", league_sub, _go.bind(LEAGUE))
+	var waiting := RewardsScreen.anything_waiting()
+	_rewards = Parts.tile("🎁", "Rewards", "Something waiting!" if waiting else "Missions, wheel, league", _go.bind(REWARDS))
+	Parts.set_dot(_rewards, waiting)
 	_puzzle = Parts.tile("🧩", "Daily puzzle", "No luck, just logic", _go.bind("res://games/puzzle/puzzle_screen.tscn"))
-	for entry: Array in [[_daily, "Daily"], [_host, "Host"], [_join, "Join"], [_shop, "Shop"], [_league, "League"], [_puzzle, "Puzzle"]]:
+	for entry: Array in [[_daily, "Daily"], [_host, "Host"], [_join, "Join"], [_shop, "Shop"], [_rewards, "Rewards"], [_puzzle, "Puzzle"]]:
 		var tile: Button = entry[0]
 		tile.name = entry[1]
 		_lobby.add_child(tile)
@@ -242,13 +258,18 @@ func _refresh_chip() -> void:
 	for child in row.get_children():
 		child.free()
 	row.add_child(preload("res://ui/frames.gd").my_portrait(32.0))
+	var level := Xp.level()
+	var badge := Xp.badge(level, 26.0)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(badge)
+	_chip.tooltip_text = "Level %d · %s · Profile" % [level, Titles.current_text()]
 	var label := Style.label(Profile.display_name(), 16)
 	label.custom_minimum_size.x = 0
 	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
-	_chip.custom_minimum_size.x = 76.0 + minf(140.0, label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
+	_chip.custom_minimum_size.x = 106.0 + minf(140.0, label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
 	_chip.size = _chip.custom_minimum_size
 
 
@@ -327,22 +348,23 @@ func _layout() -> void:
 		_layout_wide(area, top, bottom)
 
 
-## Landscape: the four spots in a row, the dock in one or two rows beneath.
+## Landscape: the game spots in a row, the dock in one or two rows beneath.
 func _layout_wide(area: Vector2, top: float, bottom: float) -> void:
 	var gap := clampf(area.x * 0.02, 12.0, 26.0)
-	var spot_w := clampf((area.x - 2.0 * MARGIN - 3.0 * gap) / 4.0, 128.0, 232.0)
-	var tiles: Array = [_shop, _daily, _host, _join, _league, _puzzle]
+	var count := float(_spots.size())
+	var spot_w := clampf((area.x - 2.0 * MARGIN - (count - 1.0) * gap) / count, 120.0, 232.0)
+	var tiles: Array = [_shop, _daily, _host, _join, _rewards, _puzzle]
 	var natural := 0.0
 	for tile: Button in tiles:
 		natural += Parts.tile_width(tile)
-	var dock_w := minf(area.x - 2.0 * MARGIN, spot_w * 4.0 + gap * 3.0 + 40.0)
-	var rows: Array = [tiles] if natural + 4.0 * 10.0 <= dock_w * 1.05 else [[_daily, _host, _join], [_shop, _league, _puzzle]]
+	var dock_w := minf(area.x - 2.0 * MARGIN, spot_w * count + gap * (count - 1.0) + 40.0)
+	var rows: Array = [tiles] if natural + 4.0 * 10.0 <= dock_w * 1.05 else [[_daily, _host, _join], [_shop, _rewards, _puzzle]]
 	var dock_h := rows.size() * 58.0 + (rows.size() - 1) * 10.0
 	var spot_h := clampf(bottom - top - dock_h - 22.0, 170.0, 252.0)
 	spot_h = minf(spot_h, spot_w * 1.3)
 	var block := spot_h + 22.0 + dock_h
 	var y := top + maxf(0.0, (bottom - top - block) * 0.55)
-	var row_w := spot_w * 4.0 + gap * 3.0
+	var row_w := spot_w * count + gap * (count - 1.0)
 	for index in range(_spots.size()):
 		var spot := _spots[index]
 		spot.size = Vector2(spot_w, spot_h)
@@ -350,22 +372,25 @@ func _layout_wide(area: Vector2, top: float, bottom: float) -> void:
 	Parts.flow(tiles, (area.x - dock_w) * 0.5, y + spot_h + 22.0, dock_w, 10.0, rows)
 
 
-## Portrait or narrow: spots in a 2 x 2 grid, the dock as a column of pairs.
+## Portrait or narrow: spots in a grid of two columns (an odd last one centred), the dock as a column of pairs.
 func _layout_stacked(area: Vector2, top: float, bottom: float) -> void:
 	var gap := 14.0
 	var spot_w := minf((area.x - 2.0 * MARGIN - gap) / 2.0, 280.0)
-	var dock_rows: Array = [[_daily, _puzzle], [_host, _join], [_shop, _league]]
+	var dock_rows: Array = [[_daily, _puzzle], [_host, _join], [_shop, _rewards]]
 	var dock_h := 3.0 * 58.0 + 2.0 * 10.0
-	var spot_h := clampf((bottom - top - dock_h - 24.0 - gap) / 2.0, 150.0, 270.0)
+	var rows := ceili(_spots.size() / 2.0)
+	var spot_h := clampf((bottom - top - dock_h - 24.0 - gap * (rows - 1)) / rows, 120.0, 270.0)
 	spot_h = minf(spot_h, spot_w * 1.05)
-	var block := spot_h * 2.0 + gap + 24.0 + dock_h
+	var block := spot_h * rows + gap * (rows - 1) + 24.0 + dock_h
 	var y := top + maxf(0.0, (bottom - top - block) * 0.4)
 	var grid_w := spot_w * 2.0 + gap
 	for index in range(_spots.size()):
 		var spot := _spots[index]
 		spot.size = Vector2(spot_w, spot_h)
-		spot.position = Vector2((area.x - grid_w) * 0.5 + (index % 2) * (spot_w + gap), y + floori(index / 2.0) * (spot_h + gap))
-	Parts.flow(dock_rows[0] + dock_rows[1] + dock_rows[2], (area.x - grid_w) * 0.5, y + spot_h * 2.0 + gap + 24.0, grid_w, 10.0, dock_rows, 10.0)
+		var lone := index == _spots.size() - 1 and index % 2 == 0
+		var column_x := (spot_w + gap) * 0.5 if lone else (index % 2) * (spot_w + gap)
+		spot.position = Vector2((area.x - grid_w) * 0.5 + column_x, y + floori(index / 2.0) * (spot_h + gap))
+	Parts.flow(dock_rows[0] + dock_rows[1] + dock_rows[2], (area.x - grid_w) * 0.5, y + spot_h * rows + gap * (rows - 1) + 24.0, grid_w, 10.0, dock_rows, 10.0)
 
 
 func _open_settings() -> void:

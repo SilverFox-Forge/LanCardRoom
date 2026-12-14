@@ -4,6 +4,8 @@ extends "res://network/matches/lan_game.gd"
 
 const Round = preload("res://games/old_maid/old_maid_round.gd")
 const Profile = preload("res://ui/profile.gd")
+const Solo = preload("res://games/old_maid/solo_round.gd")
+const Difficulty = preload("res://games/bot_difficulty.gd")
 const ID := "old_maid"
 const TITLE := "Old Maid"
 
@@ -80,6 +82,21 @@ func night_points() -> Array[int]:
 		var first := not _finish.is_empty() and _finish[0] == seat
 		points.append(0 if seat == loser else (2 if first else 1))
 	return points
+
+
+## Like solo: the bot reaches (Easy bots think longer), then draws.
+func bot_delay(_seat: int, speed: int, skill: int, pace: float) -> float:
+	var think: float = Solo.AIM_DELAYS[speed] * (1.4 if skill == Difficulty.EASY else 1.0)
+	return (think + Solo.DRAW_DELAYS[speed]) * pace
+
+
+## A random hidden slot of the target: the bot knows only the public hand size.
+func bot_moves(seat: int, _skill: int) -> Array:
+	var state := _round.public_state()
+	var target: int = state.target_seat
+	if seat != state.active_seat or target < 0 or state.hand_sizes[target] <= 0:
+		return []
+	return [["draw", [randi_range(0, state.hand_sizes[target] - 1)]]]
 
 
 ## The host's helper for tests and the rejoin check. Never sent to clients.

@@ -13,6 +13,8 @@ var game := ""
 var title := ""
 ## Name shown on the map's Quick play bar and in toasts.
 var game_name := ""
+## Fewest bots quick play allows (Blackjack may play the dealer alone).
+var min_bots := 1
 var max_bots := 5
 ## Prefs key that remembers the quick-play bot count.
 var bots_pref := ""
@@ -129,4 +131,4 @@ func _residents(level: int, bot_count: int) -> Array:
 
 
 func saved_bots() -> int:
-	return clampi(int(SaveData.value("prefs", bots_pref, 3)), 1, max_bots)
+	return clampi(int(SaveData.value("prefs", bots_pref, 3)), min_bots, max_bots)

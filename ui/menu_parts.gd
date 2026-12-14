@@ -185,3 +185,25 @@ static func flow(tiles: Array, left: float, top: float, width: float, gap: float
 			x += w + gap * squeeze
 		y += 58 + gap
 	return y - gap
+
+
+## Show or hide a small red notification dot on the top right corner of a button.
+static func set_dot(button: Control, on: bool) -> void:
+	var dot: Panel = button.get_node_or_null("Dot")
+	if dot == null:
+		dot = Panel.new()
+		dot.name = "Dot"
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("#e8412f")
+		style.border_color = Color.WHITE
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(10)
+		dot.add_theme_stylebox_override("panel", style)
+		button.add_child(dot)
+		dot.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		dot.offset_left = -14
+		dot.offset_right = 4
+		dot.offset_top = -4
+		dot.offset_bottom = 14
+	dot.visible = on

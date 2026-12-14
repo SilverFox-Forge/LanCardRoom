@@ -40,7 +40,7 @@ func animate_move(prev: Dictionary, view: Dictionary, points: Dictionary, card_s
 			elif Rules.rank_of(card) == Rules.TWO and view.get("pending_draw", 0) > 0:
 				fx.bubble(seat, "Draw %d!" % view.pending_draw, spot, true)
 			if view.winner_seat == Rules.NO_SEAT and view.hand_sizes[seat] == 1 and eight:
-				fx.bubble("last", "Last card!", spot + Vector2(0, -38), true)
+				fx.bubble("last_%d" % seat, "Last card!", spot + Vector2(0, -38), true)
 		"draw":
 			var face_up: bool = seat == you and view.drawn_card >= 0
 			var flyer := CardArt.face(view.drawn_card, card_size) if face_up else CardArt.back(card_size)

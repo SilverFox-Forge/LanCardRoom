@@ -25,15 +25,9 @@ const RED := Overlays.RED
 const BLACK := Overlays.BLACK
 const FLY_TIME := Motion.FLY_TIME
 const RESULT_PAUSE := 1.5
-const OWN_SEAT := Vector2(0.075, 0.82)
-## Opponent seat positions (left to right, clockwise from you) by opponent count.
-const OPPONENTS := {
-	1: [Vector2(0.5, 0.22)],
-	2: [Vector2(0.2, 0.26), Vector2(0.8, 0.26)],
-	3: [Vector2(0.1, 0.36), Vector2(0.5, 0.21), Vector2(0.9, 0.36)],
-	4: [Vector2(0.075, 0.47), Vector2(0.3, 0.21), Vector2(0.7, 0.21), Vector2(0.925, 0.47)],
-	5: [Vector2(0.075, 0.5), Vector2(0.21, 0.22), Vector2(0.5, 0.2), Vector2(0.79, 0.22), Vector2(0.925, 0.5)],
-}
+const Layout = preload("res://ui/table_layout.gd")
+## Width kept free right of your hand for the Pass button.
+const PASS_WIDTH := 128.0
 
 var session: Node
 var leave_button_text := "Leave"
@@ -62,6 +56,7 @@ var _shown_top := -1
 var _pop_badge := false
 var _result_round := -1
 var _reacting := false
+var _lay: RefCounted
 
 
 func _ready() -> void:
@@ -172,19 +167,21 @@ func _render() -> void:
 	_card = Vector2(height * 0.7, height)
 	_points.clear()
 	var count: int = _view.seat_names.size()
-	var spots: Array = OPPONENTS[count - 1]
 	var near := maxi(0, _view.your_seat)
-	_add_seat(near, OWN_SEAT, small)
-	for index in range(spots.size()):
-		var seat := (near + 1 + index) % count
-		_add_seat(seat, spots[index], small)
-		_add_fan(seat, spots[index], small)
+	_lay = Layout.new(size, count, {"hand": _card.y * 1.22 + 26.0, "right": PASS_WIDTH, "near": near,
+		"fan_card": Vector2(28, 41) if small else Vector2(36, 52)})
+	_fx.placer = _lay.bubble_for_seat
+	for offset in range(count):
+		var seat := (near + offset) % count
+		_add_seat(seat, _lay.seats[offset], small)
+		if offset > 0 and _view.hand_sizes[seat] > 0:
+			_points["fan_%d" % seat] = Extras.seat_fan(_pieces, _lay, offset, _view.hand_sizes[seat], _view.hand_sizes[seat], 9.0 if small else 11.0).get_rect().get_center()
 	_add_piles()
 	_add_aim()
 	if _watching():
 		_add_watched_hand(near, small)
 		if _view.winner_seat == Rules.NO_SEAT:
-			Extras.watch_chip(_pieces, Vector2(0.5, 0.75))
+			Extras.watch_chip(_pieces, _lay.frac(Vector2(_lay.centre.x, _lay.middle.end.y - 24.0)))
 	else:
 		_add_hand()
 	_add_turn_chip()
@@ -192,12 +189,16 @@ func _render() -> void:
 		var pass_button := Style.button("Pass", _pass, true)
 		pass_button.add_theme_font_size_override("font_size", 18)
 		_pieces.add_child(pass_button)
-		_place(pass_button, Vector2(0.87, 0.63), Vector2(110, 48))
+		_place(pass_button, _lay.frac(Vector2(size.x - PASS_WIDTH * 0.5 - 6.0, size.y - 60.0)), Vector2(PASS_WIDTH - 12.0, 52))
 	for seat: int in _view.get("leader_seats", []):
 		if _points.has(seat):
 			Extras.crown(_pieces, _points[seat] - Vector2(0, 14), 32.0)
-	Extras.reaction_bar(_pieces, session, OWN_SEAT, _reacting, _toggle_reactions, Vector2(54, -64))
-	_points[near] = _point(OWN_SEAT)
+	Extras.reaction_bar(_pieces, session, _lay.frac(_lay.own()), _reacting, _toggle_reactions, Layout.REACT)
+
+
+## Room for a box (the boss's line) beside a seat; empty when there is none.
+func bubble_spot(seat: int, box: Vector2) -> Rect2:
+	return _lay.bubble_for_seat(seat, box) if _lay != null else Rect2()
 
 
 func _add_seat(seat: int, pos: Vector2, small: bool) -> void:
@@ -213,7 +214,8 @@ func _add_seat(seat: int, pos: Vector2, small: bool) -> void:
 		column.modulate = Color(1, 1, 1, 0.45)
 	_pieces.add_child(column)
 	var diameter := 54.0 if small else 64.0
-	_place(column, pos, Vector2(140, diameter + 34.0))
+	_place(column, _lay.frac(pos), Layout.BOX)
+	column.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var rim := Scoreboard.round_portrait(_view.seat_faces[seat], diameter)
 	rim.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	if active or won:
@@ -242,33 +244,7 @@ func _add_seat(seat: int, pos: Vector2, small: bool) -> void:
 		tag.add_theme_color_override("font_color", Style.SAFE)
 	tag.add_theme_stylebox_override("normal", Style.trim(Style.INK, Style.GOLD if active else Style.TEAL_EDGE, 10, 3))
 	column.add_child(tag)
-	_points[seat] = _point(pos)
-
-
-## An opponent's hand as a small face-down fan beside their portrait, toward the table centre.
-func _add_fan(seat: int, pos: Vector2, small: bool) -> void:
-	var count: int = _view.hand_sizes[seat]
-	if count == 0:
-		return
-	var fan := Fan.new()
-	fan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fan.card_size = Vector2(28, 41) if small else Vector2(36, 52)
-	fan.spacing = 9 if small else 11
-	fan.sweep = 10
-	fan.arc_height = 3
-	var inward := 1.0 if pos.x <= 0.5 else -1.0
-	var width := minf(fan.card_size.x + (count - 1) * fan.spacing + 12.0, 120.0 if small else 150.0)
-	fan.tilt = 6.0 * inward
-	_pieces.add_child(fan)
-	var reach := (27.0 if small else 32.0) + 10.0 + width * 0.5
-	var center := _point(pos) + Vector2(reach * inward, -12.0)
-	fan.position = center - Vector2(width, fan.card_size.y + 12.0) * 0.5
-	fan.size = Vector2(width, fan.card_size.y + 12.0)
-	for index in range(count):
-		var back := Control.new()
-		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		fan.add_child(back)
-		CardArt.add_back_art(back)
+	_points[seat] = pos
 
 
 func _add_piles() -> void:
@@ -285,7 +261,9 @@ func _add_piles() -> void:
 	pile.pressed.connect(_draw)
 	_pieces.add_child(pile)
 	var pile_size := _card + Vector2(20, 34)
-	_place(pile, Vector2(0.40, 0.47), pile_size)
+	var gap := _card.x + 46.0
+	var draw_at: Vector2 = _lay.centre - Vector2(gap, 0)
+	_place(pile, _lay.frac(draw_at), pile_size)
 	if _view.draw_count > 0 or _view.discard_count > 1:
 		var layers := mini(3, maxi(1, int(_view.draw_count / 6.0) + 1))
 		for layer in range(layers):
@@ -325,7 +303,7 @@ func _add_piles() -> void:
 	var holder := Control.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pieces.add_child(holder)
-	_place(holder, Vector2(0.55, 0.47), _card + Vector2(20, 20))
+	_place(holder, _lay.frac(_lay.centre), _card + Vector2(20, 20))
 	var under := CardArt.back(_card)
 	under.position = Vector2(14, 8)
 	under.rotation_degrees = 8.0
@@ -335,8 +313,8 @@ func _add_piles() -> void:
 	face.rotation_degrees = float(top % 5 - 2) * 2.0
 	holder.add_child(face)
 	_add_badge()
-	_points.draw_pile = _point(Vector2(0.40, 0.47))
-	_points.discard = _point(Vector2(0.55, 0.47))
+	_points.draw_pile = draw_at
+	_points.discard = _lay.centre
 
 
 ## A bot's chosen card, shown face up beside it for a moment before it is played.
@@ -344,8 +322,7 @@ func _add_aim() -> void:
 	var seat: int = _view.active_seat
 	if _view.aim_card < 0 or seat == _view.your_seat or not _points.has(seat):
 		return
-	var toward: Vector2 = (_point(Vector2(0.5, 0.47)) - _points[seat]).normalized()
-	var spot: Vector2 = _points[seat] + toward * (_card.y * 1.2)
+	var spot: Vector2 = _points.get("fan_%d" % seat, _points[seat])
 	var size_here := _card * 0.85
 	var glow := Panel.new()
 	glow.add_theme_stylebox_override("panel", Style.glow(Style.CREAM, Style.GOLD, 9, Color(1.0, 0.8, 0.25, 0.95), 14))
@@ -381,7 +358,7 @@ func _add_badge() -> void:
 	column.add_child(name)
 	var extent := Vector2(88, 104) if small else Vector2(116, 140)
 	_pieces.add_child(badge)
-	_place(badge, Vector2(0.70, 0.47), extent)
+	_place(badge, _lay.frac(_lay.centre + Vector2(_card.x * 0.5 + 30.0 + extent.x * 0.5, 0)), extent)
 	if _pop_badge:
 		_pop_badge = false
 		badge.pivot_offset = extent * 0.5
@@ -393,7 +370,7 @@ func _add_hand() -> void:
 	var hand: Array = CardArt.sorted(_view.hand)
 	var legal: Array = _view.legal if _your_turn() else []
 	var lift := _card.y * 0.22
-	var avail := size.x * 0.80
+	var avail: float = _lay.hand_right - _lay.hand_left
 	var count := hand.size()
 	var spacing := clampf((avail - _card.x) / maxf(1.0, count - 1.0), 44.0, _card.x + 6.0)
 	var content := _card.x + (count - 1) * spacing
@@ -407,7 +384,7 @@ func _add_hand() -> void:
 	_hand_scroll.anchor_right = 0.0
 	_hand_scroll.anchor_top = 1.0
 	_hand_scroll.anchor_bottom = 1.0
-	var left := size.x * 0.16 + (avail - width) * 0.5
+	var left: float = _lay.hand_left + (avail - width) * 0.5
 	_hand_scroll.offset_left = left
 	_hand_scroll.offset_right = left + extent.x
 	_hand_scroll.offset_bottom = -4.0
@@ -446,7 +423,7 @@ func _add_hand() -> void:
 	var tail := Control.new()
 	tail.custom_minimum_size = Vector2(6, 0)
 	row.add_child(tail)
-	_points.hand = Vector2(size.x * 0.565, size.y - extent.y * 0.5)
+	_points.hand = Vector2(left + width * 0.5, size.y - extent.y * 0.5)
 	var saved := _scroll_value
 	_hand_scroll.set_deferred("scroll_horizontal", saved)
 
@@ -566,7 +543,7 @@ func _show_reaction(seat: int, emoji: String) -> void:
 	if _view.is_empty() or not visible:
 		return
 	var hand: Vector2 = _points.get("hand", _point(Vector2(0.5, 0.85)))
-	_fx.pop_emoji(emoji, Hud.bubble_point(_view, seat, _points, hand))
+	_fx.pop_emoji(emoji, _lay.emoji_point(seat, Hud.bubble_point(_view, seat, _points, hand)))
 
 
 func _show_watcher_reaction(player_name: String, emoji: String) -> void:

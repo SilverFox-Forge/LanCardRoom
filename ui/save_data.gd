@@ -22,6 +22,8 @@ static func stars(level: int) -> int:
 
 ## Keep the best result for a level. Returns true when it improved.
 static func record_stars(level: int, earned: int) -> bool:
+	if earned >= 3:
+		load("res://ui/missions.gd").note("star3")
 	if earned <= stars(level):
 		return false
 	store("levels", str(level), earned)
@@ -36,6 +38,8 @@ static func game_stars(game: String, level: int) -> int:
 
 
 static func record_game_stars(game: String, level: int, earned: int) -> bool:
+	if earned >= 3:
+		load("res://ui/missions.gd").note("star3")
 	if earned <= game_stars(game, level):
 		return false
 	store("levels", "%s_%d" % [game, level], earned)

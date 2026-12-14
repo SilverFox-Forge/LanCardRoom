@@ -281,7 +281,7 @@ func _refresh_extras() -> void:
 
 
 func _change_bots(delta: int) -> void:
-	_bots = clampi(_bots + delta, 1, def.max_bots)
+	_bots = clampi(_bots + delta, def.min_bots, def.max_bots)
 	_bots_label.text = "%d bot%s" % [_bots, "" if _bots == 1 else "s"]
 
 

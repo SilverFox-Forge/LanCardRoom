@@ -4,6 +4,8 @@ extends "res://network/matches/lan_game.gd"
 
 const Rules = preload("res://games/crazy_eights/eights_round.gd")
 const Profile = preload("res://ui/profile.gd")
+const Bot = preload("res://games/crazy_eights/eights_bot.gd")
+const Session = preload("res://games/crazy_eights/eights_session.gd")
 const ID := "eights"
 const TITLE := "Crazy Eights"
 
@@ -72,6 +74,31 @@ func night_points() -> Array[int]:
 		var place := order.find(seat)
 		points.append(3 if place == 0 else (1 if place == 1 and order.size() >= 3 else 0))
 	return points
+
+
+## Like solo: think (half as long after drawing), then hold the choice before acting.
+func bot_delay(_seat: int, speed: int, _skill: int, pace: float) -> float:
+	var drew: bool = _round.public_state().has_drawn
+	return (Session.THINK_DELAYS[speed] * (0.5 if drew else 1.0) + Session.ACT_DELAYS[speed]) * pace
+
+
+## eights_bot.gd with this seat's hand and public counts; pass or draw if that fails.
+func bot_moves(seat: int, skill: int) -> Array:
+	var state := _round.public_state()
+	var threat := 99
+	for other in range(state.hand_sizes.size()):
+		if other != seat:
+			threat = mini(threat, state.hand_sizes[other])
+	var choice := Bot.decide(_round.hand_for(seat), _round.legal_cards(seat), _round.can_draw(seat),
+		state.has_drawn, threat, skill)
+	var moves := []
+	if choice.action == "play":
+		moves.append(["play", [int(choice.card), int(choice.suit)]])
+	elif choice.action == "draw":
+		moves.append(["draw", []])
+	moves.append(["pass", []])
+	moves.append(["draw", []])
+	return moves
 
 
 ## Record the local player's finished round in the profile stats (mode "eights").

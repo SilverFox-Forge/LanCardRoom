@@ -12,6 +12,9 @@ const FACE_SIZE := Vector2(60, 86)
 const BUBBLE_TIME := 2.4
 
 var _bubbles := {}
+## Optional: func(seat: int, box: Vector2, avoid: Array) -> Rect2 that puts a seat's bubble
+## where there is room (ui/table_layout.gd bubble_for_seat). An empty rect keeps `at`.
+var placer: Callable
 
 
 func _ready() -> void:
@@ -92,6 +95,10 @@ func bubble(key: Variant, text: String, at: Vector2, good: bool) -> void:
 	var width := label.size.x
 	label.position = Vector2(clampf(at.x - width * 0.5, 6.0, maxf(6.0, size.x - width - 6.0)), maxf(4.0, at.y - label.size.y))
 	label.pivot_offset = Vector2(width * 0.5, label.size.y)
+	var spot := _placed(key, label)
+	if spot.has_area():
+		label.position = spot.position
+		label.pivot_offset = spot.size * 0.5
 	label.scale = Vector2(0.6, 0.6)
 	var tween := label.create_tween()
 	tween.tween_property(label, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -102,6 +109,25 @@ func bubble(key: Variant, text: String, at: Vector2, good: bool) -> void:
 	tween.tween_property(label, "position:y", label.position.y - 10.0, 0.35)
 	tween.set_parallel(false)
 	tween.tween_callback(label.queue_free)
+
+
+## The free spot for this bubble next to its seat, or an empty rect. Keys are seat numbers or
+## "name_<seat>" for a second line from the same seat.
+func _placed(key: Variant, label: Control) -> Rect2:
+	if not placer.is_valid():
+		return Rect2()
+	var seat := -1
+	if key is int:
+		seat = key
+	elif key is String and String(key).get_slice_count("_") > 1 and String(key).get_slice("_", 1).is_valid_int():
+		seat = int(String(key).get_slice("_", 1))
+	if seat < 0:
+		return Rect2()
+	var avoid: Array = []
+	for other: Variant in _bubbles.values():
+		if is_instance_valid(other) and other != label and not other.is_queued_for_deletion():
+			avoid.append(Rect2(other.position, other.size))
+	return placer.call(seat, label.size, avoid)
 
 
 ## A big emoji that pops up and floats away, for reactions.

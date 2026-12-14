@@ -70,3 +70,15 @@ func winners() -> Array[int]:
 ## Night scoreboard points per seat for a finished round.
 func night_points() -> Array[int]:
 	return []
+
+
+## Host only, for bot seats (network/lan_bots.gd). Seconds the bot at seat waits before its
+## next move: the solo session's delays at bot speed index speed, times the bot's pace.
+func bot_delay(_seat: int, _speed: int, _skill: int, _pace: float) -> float:
+	return 1.0
+
+
+## Host only: the bot's next move as [[kind, args], ...], best first; the room tries them in
+## order until one is accepted. Built from this seat's own hand and public state only.
+func bot_moves(_seat: int, _skill: int) -> Array:
+	return []

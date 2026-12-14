@@ -63,8 +63,9 @@ func setup(session: Node, view: Dictionary, card_size: Vector2, spacing: float) 
 
 
 ## Buttons that shuffle the hand or sort it while keeping the Joker in place.
-static func tools(session: Node, view: Dictionary) -> HBoxContainer:
-	var row := HBoxContainer.new()
+## Stacked, for the corner right of your hand.
+static func tools(session: Node, view: Dictionary) -> VBoxContainer:
+	var row := VBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	var hand: Array = view.hand
 	var enabled := hand.size() > 1 and _arrangeable(view)
@@ -79,7 +80,7 @@ static func tools(session: Node, view: Dictionary) -> HBoxContainer:
 		_send(session, view, CardArt.sorted_keep_joker(hand)))
 	sort.tooltip_text = "Sort by rank. The Joker stays where it is"
 	for button: Button in [shuffle, sort]:
-		button.custom_minimum_size = Vector2(74, 40)
+		button.custom_minimum_size = Vector2(84, 44)
 		button.disabled = not enabled
 		button.add_theme_font_size_override("font_size", 15)
 		row.add_child(button)

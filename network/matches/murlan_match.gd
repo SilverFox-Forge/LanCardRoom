@@ -20,6 +20,8 @@ const Round = preload("res://games/murlan/murlan_round.gd")
 const Profile = preload("res://ui/profile.gd")
 const Teams = preload("res://games/murlan/murlan_teams.gd")
 const TeamRoom = preload("res://network/team_room.gd")
+const Bot = preload("res://games/murlan/murlan_bot.gd")
+const Session = preload("res://games/murlan/murlan_session.gd")
 const ID := "murlan"
 const TITLE := "Murlan"
 
@@ -117,6 +119,41 @@ func night_points() -> Array[int]:
 		var place := order.find(seat)
 		points.append(3 if place == 0 else (1 if place == 1 and order.size() >= 3 else 0))
 	return points
+
+
+## Like solo: think, a little longer after a play so it can be read and after a cleared trick.
+func bot_delay(_seat: int, speed: int, _skill: int, pace: float) -> float:
+	var last: Dictionary = _round.public_state().last_action
+	var wait: float = Session.THINK_DELAYS[speed] * pace
+	if last.get("kind", "") == "play":
+		wait += Session.PLAY_HOLD[speed]
+	if last.get("cleared", false):
+		wait += Session.CLEAR_PAUSE
+	return wait
+
+
+## murlan_bot.gd with this seat's hand, the trick and public counts. In teams a bot leaves
+## its partner's play standing, like in solo. Fallback: pass, else lead the lowest card.
+func bot_moves(seat: int, skill: int) -> Array:
+	var hand := _round.hand_for(seat)
+	if hand.is_empty():
+		return []
+	if _round.phase() == "exchange":
+		return [["play", [Rules.to_mask([Bot.give_back(hand)]), 1]]]
+	var state := _round.public_state()
+	var counts: Array = []
+	for other in range(state.hand_sizes.size()):
+		if other != seat and state.hand_sizes[other] > 0:
+			counts.append(state.hand_sizes[other])
+	var cards := Bot.decide(hand, _round.trick_combo(), skill, counts)
+	if state.teams and not cards.is_empty() and cards.size() < hand.size() and int(Dictionary(state.trick).get("seat", -1)) == Teams.partner(seat):
+		cards = []
+	var moves := []
+	if not cards.is_empty():
+		moves.append(["play", [Rules.to_mask(cards), 0]])
+	moves.append(["pass", []])
+	moves.append(["play", [Rules.to_mask([Rules.sorted(hand)[0]]), 0]])
+	return moves
 
 
 ## Record the local player's finished round in the profile stats (mode "murlan").

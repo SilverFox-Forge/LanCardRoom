@@ -4,6 +4,8 @@ extends RefCounted
 
 const Style = preload("res://ui/style.gd")
 const Profile = preload("res://ui/profile.gd")
+const Fan = preload("res://games/old_maid/card_fan.gd")
+const CardArt = preload("res://games/old_maid/card_art.gd")
 const REACTIONS: Array[String] = ["😂", "😱", "👏", "🃏", "😎", "🙏"]
 const WATCH_TEXT := "Watching — you'll join the next round"
 const CROWN := "👑"
@@ -70,6 +72,32 @@ static func watcher_reaction(fx: Control, table_size: Vector2, player_name: Stri
 	var at := Vector2(table_size.x * randf_range(0.42, 0.58), table_size.y * 0.24)
 	fx.pop_emoji(emoji, at)
 	fx.bubble("watcher", "%s (watching)" % player_name, at + Vector2(0, 58), false)
+
+
+## An opponent's face-down fan where the layout (ui/table_layout.gd) puts it: beside the
+## portrait, toward the middle, cards facing it. backs adds that many card backs; pass 0 to
+## add your own cards. The fan's base rotation is kept in meta "turn" for shakes.
+static func seat_fan(layer: Control, lay: RefCounted, offset: int, count: int, backs: int, spacing := 11.0) -> Container:
+	var fan := Fan.new()
+	fan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fan.card_size = lay.fan_card
+	fan.spacing = spacing * lay.fan_scale
+	fan.sweep = 10
+	fan.arc_height = 3
+	var spot: Dictionary = lay.fan_for(offset, count, fan.spacing)
+	layer.add_child(fan)
+	var extent := Vector2(spot.length, fan.card_size.y + 12.0)
+	fan.size = extent
+	fan.position = Vector2(spot.centre) - extent * 0.5
+	fan.pivot_offset = extent * 0.5
+	fan.rotation_degrees = spot.rotation
+	fan.set_meta("turn", spot.rotation)
+	for index in range(backs):
+		var back := Control.new()
+		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fan.add_child(back)
+		CardArt.add_back_art(back)
+	return fan
 
 
 static func place(control: Control, center: Vector2, extent: Vector2, pivot := Vector2(0.5, 0.5)) -> void:
