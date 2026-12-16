@@ -103,10 +103,37 @@ static func clock(view: Dictionary, received_ms: int) -> Vector2i:
 	return Vector2i(view.round_elapsed_ms + delta, view.turn_elapsed_ms + delta)
 
 
+## Rooms run over WebSockets (TCP) so browsers, including the iPhone web build, can join.
+const BUFFER_BYTES := 1 << 20
+
+
+static func server_peer(port: int) -> WebSocketMultiplayerPeer:
+	var peer := WebSocketMultiplayerPeer.new()
+	_size_buffers(peer)
+	return peer if peer.create_server(port) == OK else null
+
+
+static func client_peer(address: String, port: int) -> WebSocketMultiplayerPeer:
+	var peer := WebSocketMultiplayerPeer.new()
+	_size_buffers(peer)
+	return peer if peer.create_client("ws://%s:%d" % [address, port]) == OK else null
+
+
+static func _size_buffers(peer: WebSocketMultiplayerPeer) -> void:
+	peer.inbound_buffer_size = BUFFER_BYTES
+	peer.outbound_buffer_size = BUFFER_BYTES
+	peer.handshake_timeout = 5.0
+
+
 static func remote_address(peer: MultiplayerPeer, peer_id: int) -> String:
-	var enet := peer as ENetMultiplayerPeer
-	var remote := enet.get_peer(peer_id) if enet != null else null
-	return remote.get_remote_address() if remote != null else ""
+	var ws := peer as WebSocketMultiplayerPeer
+	return ws.get_peer_address(peer_id) if ws != null else ""
+
+
+static func kick(peer: MultiplayerPeer, peer_id: int) -> void:
+	var ws := peer as WebSocketMultiplayerPeer
+	if ws != null:
+		ws.disconnect_peer(peer_id)
 
 
 static func all_ints(values: Array) -> bool:

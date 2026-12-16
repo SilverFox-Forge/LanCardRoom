@@ -16,7 +16,7 @@ extends RefCounted
 
 const NAMES := ["Team Sun", "Team Moon"]
 const COLORS := [Color("#f2b45a"), Color("#6fc3e8")]
-const ICONS := ["☀", "☾"]
+const ICONS := ["☀", "🌙"]
 const SEATS := 4
 const POINTS := 2
 

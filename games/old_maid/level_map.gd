@@ -226,7 +226,7 @@ func _add_quick_play() -> void:
 	row.add_theme_constant_override("separation", 8)
 	bar.add_child(row)
 	row.add_child(Style.label("Quick play", 17, Style.GOLD))
-	var fewer := Style.button("−", _change_bots.bind(-1))
+	var fewer := Style.button("–", _change_bots.bind(-1))
 	fewer.custom_minimum_size = Vector2(44, 44)
 	fewer.tooltip_text = "Fewer bots"
 	row.add_child(fewer)
@@ -280,7 +280,7 @@ func _refresh_extras() -> void:
 	if unlocked >= CardArt.back_count():
 		_gift.text = "🎁 Every card back unlocked!"
 	else:
-		_gift.text = "🎁 ★ %d → %s card back" % [unlocked * CardArt.STARS_PER_BACK, CardArt.BACK_NAMES[unlocked]]
+		_gift.text = "🎁 ★ %d: %s card back" % [unlocked * CardArt.STARS_PER_BACK, CardArt.BACK_NAMES[unlocked]]
 
 
 func _change_bots(delta: int) -> void:

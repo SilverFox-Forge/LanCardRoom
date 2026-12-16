@@ -25,6 +25,7 @@ func _ready() -> void:
 	_sounds.star = _tones([1568.0, 2093.0], 0.1, 0.35)
 	_sounds.win = _tones([523.3, 659.3, 784.0, 1046.5], 0.12, 0.45)
 	_sounds.joker = _slide(392.0, 196.0, 0.55)
+	_sounds.coin = _tones([1568.0, 2093.0, 2637.0], 0.045, 0.3)
 	_sounds.unlock = _tones([659.3, 880.0, 1318.5], 0.08, 0.35)
 
 

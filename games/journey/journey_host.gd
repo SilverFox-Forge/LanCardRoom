@@ -87,6 +87,14 @@ func _ready() -> void:
 
 
 func play_level(level: int) -> void:
+	# Some journeys cost something to enter (Blackjack needs coins in your wallet).
+	if def.has_method("entry_problem"):
+		var problem: String = def.entry_problem(level)
+		if not problem.is_empty():
+			var toast := get_node_or_null("/root/Toast")
+			if toast != null:
+				toast.say(problem)
+			return
 	_result.hide()
 	table.level_mode = true
 	session.play_level(def.info(level))

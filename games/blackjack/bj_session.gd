@@ -1,5 +1,6 @@
 extends Node
-## Offline blackjack: you at seat zero, 0-4 bots beside you, and a named dealer. The same
+## Offline blackjack with your real coins (ui/coins.gd, settled by bj_wallet.gd from the views;
+## the round's stack for you is re-read from the wallet at every hand). You at seat zero, 0-4 bots beside you, and a named dealer. The same
 ## interface as the other sessions (match_view, match_changed, request_play, players...), so
 ## bj_table.gd runs on it and on LanLobby alike. request_play(round_id, turn, code, amount)
 ## takes bj_round.gd's action codes. Bots bet when a hand opens, then think 1-2 s per move
@@ -19,9 +20,12 @@ const Profile = preload("res://ui/profile.gd")
 const SaveData = preload("res://ui/save_data.gd")
 const Difficulty = preload("res://games/bot_difficulty.gd")
 const Levels = preload("res://games/blackjack/bj_levels.gd")
+const Coins = preload("res://ui/coins.gd")
 const BjBoss = preload("res://games/blackjack/bj_boss.gd")
 const MAX_BOTS := 4
-const START_CHIPS := 1000
+## Quick play table limits (a journey level brings its own).
+const QUICK_MIN := 10
+const QUICK_MAX := 500
 const REACTIONS: Array[String] = ["😂", "😱", "👏", "🃏", "😎", "🙏"]
 ## Seconds between dealt cards (the table animates at the same gap).
 const DEAL_GAP := 0.5
@@ -54,7 +58,7 @@ static func saved_bots() -> int:
 	return clampi(int(SaveData.value("prefs", "blackjack_bots", 2)), 0, MAX_BOTS)
 
 
-## Quick play: a fresh table with bot_count bots and 1000 chips each.
+## Quick play: a fresh table with bot_count bots. You play with your wallet; bots get 1000.
 func play(bot_count: int) -> bool:
 	if bot_count < 0 or bot_count > MAX_BOTS:
 		return false
@@ -62,7 +66,7 @@ func play(bot_count: int) -> bool:
 	boss = BjBoss.new()
 	var names := Bots.random(bot_count + 1)
 	var dealer: String = names.pop_back() if not names.is_empty() else "Hazel"
-	_open(names.slice(0, bot_count), dealer, START_CHIPS, {})
+	_open(names.slice(0, bot_count), dealer, {"min_bet": QUICK_MIN, "max_bet": QUICK_MAX})
 	return true
 
 
@@ -70,17 +74,17 @@ func play(bot_count: int) -> bool:
 func play_level(config: Dictionary) -> bool:
 	level = config.duplicate(true)
 	var def: RefCounted = Levels.def()
-	var spec: Dictionary = def.goal(level.level)
 	var dealer: String = def.dealer_for(level.level)
 	boss = BjBoss.for_level(level.level)
 	boss.dealer(Bots.face(dealer))
 	var options: Dictionary = level.options.duplicate()
 	options.merge(boss.table_options(), true)
-	_open(def.opponents(level.level, level.bots), dealer, spec.start, options)
+	_open(def.opponents(level.level, level.bots), dealer, options)
 	return true
 
 
-func _open(names: Array, dealer: String, start: int, options: Dictionary) -> void:
+func _open(names: Array, dealer: String, options: Dictionary) -> void:
+	var start := Coins.balance()
 	_roster.clear()
 	_roster.append(_player(0, "You", Profile.face()))
 	for index in range(names.size()):
@@ -97,8 +101,8 @@ func _open(names: Array, dealer: String, start: int, options: Dictionary) -> voi
 	_round.setup(_roster.size(), stacks, options)
 	_round_id += 1
 	_round_started = Time.get_ticks_msec()
-	_last_bet = maxi(_round.min_bet(), 50 if start >= 500 else _round.min_bet())
-	_stats = {"hands": 0, "chips": start, "streak": 0, "blackjacks": 0, "min_bet": _round.min_bet()}
+	_last_bet = clampi(50 if start >= 500 else _round.min_bet(), _round.min_bet(), _round.table_max())
+	_stats = {"hands": 0, "chips": start, "start": start, "streak": 0, "blackjacks": 0, "min_bet": _round.min_bet()}
 	_verdict = {}
 	_counted_hand = -1
 	_view = {}
@@ -121,9 +125,10 @@ func level_progress() -> Dictionary:
 	var success: bool = _verdict.get("success", false)
 	var chips: int = _round.chips[0]
 	var hands: int = _stats.hands
-	var detail := "%d hand%s played · you have %d chips." % [hands, "" if hands == 1 else "s", chips]
+	var profit: int = chips - int(_stats.start)
+	var detail := "%d hand%s played · %+d coins · you have %d." % [hands, "" if hands == 1 else "s", profit, chips]
 	if done and not success:
-		detail += " Out of chips!" if chips < _round.min_bet() else " Goal missed."
+		detail += " Out of coins!" if chips < _round.min_bet() else " Goal missed."
 	return {"done": done, "stars": int(_verdict.get("stars", 0)), "wins": 1 if success else 0, "played": 1,
 		"rounds": 1, "place": 1 if success else 0, "players": _roster.size(), "detail": detail}
 
@@ -143,6 +148,13 @@ func request_play(round_id: int, turn: int, code: int, amount: int) -> void:
 				_round.deal()
 		Round.INSURE, Round.DECLINE:
 			done = _round.insure(0, code == Round.INSURE)
+		Round.SIT_OUT:
+			# Short of coins (or just watching): let the bots play this hand.
+			if _round.phase == "done":
+				_next_hand()
+			done = _round.sit_out(0)
+			if done and _round.ready_to_deal():
+				_round.deal()
 		_:
 			if Round.ACTIONS.has(code):
 				done = _round.act(0, turn, Round.ACTIONS[code])
@@ -150,12 +162,17 @@ func request_play(round_id: int, turn: int, code: int, amount: int) -> void:
 		_publish()
 
 
-## Quick play only: another 1000 chips when you can't cover the minimum bet.
-func rebuy() -> void:
-	if _round != null and level.is_empty() and _round.chips[0] < _round.min_bet() and _round.phase in ["betting", "done"]:
-		_round.add_chips(0, START_CHIPS)
-		_round.seats[0].out = false
+## Quick play only: the once-a-day top-up (Coins.claim_bailout) when you cannot cover the
+## minimum bet. Returns the coins added (0 when not available).
+func claim_bailout() -> int:
+	if _round == null or not level.is_empty() or _round.phase not in ["betting", "done"]:
+		return 0
+	var amount := Coins.claim_bailout(_round.min_bet())
+	if amount > 0:
+		_round.chips[0] = Coins.balance()
+		_round.seats[0].out = _round.chips[0] < _round.min_bet() and _round.phase == "betting"
 		_publish()
+	return amount
 
 
 func last_bet() -> int:
@@ -208,6 +225,8 @@ func match_clock() -> Vector2i:
 
 
 func _next_hand() -> void:
+	# The wallet is the truth: other rewards may have changed it since the last hand.
+	_round.chips[0] = Coins.balance()
 	_round.begin_hand()
 	boss.start_round(_round.hand_no)
 	for seat in range(1, _roster.size()):
@@ -241,7 +260,9 @@ func _publish() -> void:
 	_view.your_seat = 0
 	_view.running = _round.is_running()
 	_view.last_bet = _last_bet
-	_view.can_rebuy = level.is_empty()
+	_view.solo = true
+	_view.real_money = true
+	_view.bailout_ok = level.is_empty()
 	_view.quip = _quip
 	_quip = {}
 	_view.rule = level.get("rule", "normal")

@@ -10,6 +10,8 @@ const LuckyWheel = preload("res://ui/lucky_wheel.gd")
 const DailyChest = preload("res://ui/daily_chest.gd")
 const League = preload("res://games/league/league.gd")
 const Xp = preload("res://ui/xp.gd")
+const Calendar = preload("res://ui/login_calendar.gd")
+const Pass = preload("res://ui/garden_pass.gd")
 const Parts = preload("res://ui/menu_parts.gd")
 const MENU := "res://main_menu.tscn"
 
@@ -20,7 +22,7 @@ var _coins: Label
 ## True when any reward is waiting (for the red dot on the menu tile).
 static func anything_waiting() -> bool:
 	return Missions.claimable() > 0 or LuckyWheel.free_available() or DailyChest.available() \
-		or int(League.pending().get("coins", 0)) > 0
+		or int(League.pending().get("coins", 0)) > 0 or Calendar.available() or Pass.claimable() > 0
 
 
 func _ready() -> void:
@@ -35,6 +37,12 @@ func _build() -> void:
 		child.queue_free()
 	_coins.text = Coins.text(Coins.balance())
 	var box := Frame.section(_body, "Come back every day")
+	var calendar_ready := Calendar.available()
+	box.add_child(_entry("☀", "Login calendar", "Day %d reward ready!" % Calendar.next_day() if calendar_ready else "Claimed today · day %d of %d" % [Calendar.day(), Calendar.DAYS],
+		calendar_ready, "res://ui/calendar_screen.tscn"))
+	var pass_ready := Pass.claimable() > 0
+	box.add_child(_entry("✨", "Garden Pass", "%d reward%s to claim!" % [Pass.claimable(), "" if Pass.claimable() == 1 else "s"] if pass_ready else "Tier %d of %d" % [Pass.tier(), Pass.TIERS],
+		pass_ready, "res://ui/pass_screen.tscn"))
 	var done := 0
 	for mission in Missions.today_list():
 		if mission.claimed:

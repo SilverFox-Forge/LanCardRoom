@@ -47,7 +47,6 @@ func _refresh() -> void:
 		return
 	_stat_round = view.round_id
 	MurlanMatch.record_stats(view)
-	preload("res://ui/friends.gd").record_round(_session.players(), (view.get("finish_order", []) as Array).find(view.your_seat) == 0)
 
 
 ## Quick play option above the map's Quick play bar: Team Murlan with 3 bots (you + the bot opposite).

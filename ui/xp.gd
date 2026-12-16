@@ -79,6 +79,7 @@ static func add(amount: int) -> Array[int]:
 		return gained
 	var before := level()
 	SaveData.store("xp", "total", total() + amount)
+	load("res://ui/garden_pass.gd").add_xp(amount)
 	var after := level()
 	for at in range(before + 1, after + 1):
 		_pay(at)

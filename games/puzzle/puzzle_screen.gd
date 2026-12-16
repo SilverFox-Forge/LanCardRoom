@@ -61,8 +61,8 @@ func _ready() -> void:
 	buttons.add_theme_constant_override("separation", 10)
 	body.add_child(buttons)
 	_play = Board.tool_button("Play", play_selected, 140, true)
-	_undo = Board.tool_button("↶ Undo", undo)
-	var reset := Board.tool_button("⟲ Reset", reset_puzzle)
+	_undo = Board.tool_button("↩ Undo", undo)
+	var reset := Board.tool_button("🔄 Reset", reset_puzzle)
 	_hint = Board.tool_button("💡 Hint -%d" % Daily.HINT_COST, use_hint, 160)
 	for button in [_play, _undo, reset, _hint]:
 		buttons.add_child(button)

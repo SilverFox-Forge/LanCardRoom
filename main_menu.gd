@@ -51,6 +51,7 @@ var _gear: Button
 var _status: Label
 var _version: Label
 var _updates: Button
+static var _page_joined := false
 var _festival: Button
 var _leaving := false
 
@@ -59,6 +60,8 @@ func _ready() -> void:
 	if Updater.WindowsUpdate.run_if_requested(get_tree()):
 		return
 	League.roll_over()
+	if _join_page_host():
+		return
 	_build_backdrop()
 	_lobby.name = "Lobby"
 	_lobby.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -213,7 +216,9 @@ func _build_dock() -> void:
 	_daily = Parts.tile("☀", "Daily challenge", daily_sub, _open_daily, true)
 	_host = Parts.tile("📡", "Host LAN", "Start a room", _open_lan.bind(false))
 	_join = Parts.tile("🤝", "Join LAN", "Sit at a friend's table", _open_lan.bind(true))
-	_shop = Parts.tile("🛒", "Shop", "Backs & tables", _go.bind(SHOP))
+	var deals_new: bool = load("res://ui/daily_deals.gd").unseen()
+	_shop = Parts.tile("🛒", "Shop", "New daily deals!" if deals_new else "Backs & tables", _go.bind(SHOP))
+	Parts.set_dot(_shop, deals_new)
 	var waiting := RewardsScreen.anything_waiting()
 	_rewards = Parts.tile("🎁", "Rewards", "Something waiting!" if waiting else "Missions, wheel, league", _go.bind(REWARDS))
 	Parts.set_dot(_rewards, waiting)
@@ -408,6 +413,25 @@ func _go(path: String) -> void:
 		return
 	_leaving = true
 	get_tree().change_scene_to_file(path)
+
+
+## On the page a LAN host serves to browsers, go straight into that host's room.
+func _join_page_host() -> bool:
+	const WebBridge = preload("res://network/web_bridge.gd")
+	var host := WebBridge.page_host()
+	if host.is_empty() or _page_joined:
+		return false
+	_page_joined = true
+	var params := WebBridge.launch_params()
+	if params.has("name") and not String(params.name).strip_edges().is_empty():
+		Profile.set_display_name(params.name)
+	if params.has("face") and SaveData.value("prefs", "face", null) == null:
+		Profile.set_face(params.face)
+	if not Profile.display_name().is_empty():
+		var screen = preload("res://network/lan_screen.gd")
+		screen.auto_join_address = host
+	_open_lan.call_deferred(true)
+	return true
 
 
 func _open_lan(joining: bool) -> void:

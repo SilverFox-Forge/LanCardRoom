@@ -8,7 +8,7 @@ const GAMES := [["old_maid", "Old Maid", "Pass cards, dodge the Joker"], ["eight
 
 
 ## The host's best address in large type with the room code beside it.
-static func join_card(address: String, code: String, all_addresses: PackedStringArray) -> PanelContainer:
+static func join_card(address: String, code: String, all_addresses: PackedStringArray, web_url := "") -> PanelContainer:
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", Style.trim(Color("#0b1a2c"), Style.SOFT_GOLD, 12, 12))
 	var row := HBoxContainer.new()
@@ -26,6 +26,10 @@ static func join_card(address: String, code: String, all_addresses: PackedString
 		var other := Style.label("Other networks: " + ", ".join(others), 14, Color("#9fb8c2"))
 		other.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lines.add_child(other)
+	if not web_url.is_empty():
+		var web := Style.label("iPhone or browser: open %s in Safari" % web_url, 14, Color("#bfe3ea"))
+		web.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lines.add_child(web)
 	if code.is_empty():
 		return card
 	var code_box := PanelContainer.new()

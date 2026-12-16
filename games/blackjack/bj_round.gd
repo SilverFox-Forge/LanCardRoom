@@ -27,6 +27,8 @@ const DOUBLE := 3
 const SPLIT := 4
 const INSURE := 5
 const DECLINE := 6
+## Sit the hand out (betting phase only).
+const SIT_OUT := 7
 const ACTIONS := {HIT: "hit", STAND: "stand", DOUBLE: "double", SPLIT: "split"}
 
 ## h17, push22, bonus_bj (bools), decks (int), min_bet (int).
@@ -73,8 +75,13 @@ func min_bet() -> int:
 	return int(options.get("min_bet", MIN_BET))
 
 
+## The table's own limit (options.max_bet), never above MAX_BET.
+func table_max() -> int:
+	return clampi(int(options.get("max_bet", MAX_BET)), min_bet(), MAX_BET)
+
+
 func max_bet(seat: int) -> int:
-	return mini(MAX_BET, chips[seat])
+	return mini(table_max(), chips[seat])
 
 
 func shoe_size() -> int:
@@ -122,6 +129,21 @@ func bet(seat: int, amount: int) -> bool:
 	seats[seat].staked += amount
 	moves += 1
 	last = {"kind": "bet", "seat": seat}
+	return true
+
+
+## A seat that cannot or will not bet this hand (a player short of coins on LAN) sits it out.
+## If nobody is left to play the hand ends empty. False once the seat has bet or after the deal. A seat that is already out may call it too.
+func sit_out(seat: int) -> bool:
+	if phase != "betting" or not _valid(seat) or seats[seat].bet > 0:
+		return false
+	seats[seat].out = true
+	moves += 1
+	last = {"kind": "sit_out", "seat": seat}
+	if seats.all(func(each: Dictionary) -> bool: return each.out):
+		phase = "done"
+		active_seat = -1
+		last = {"kind": "empty"}
 	return true
 
 
@@ -315,7 +337,7 @@ func public_state() -> Dictionary:
 		"hole_shown": hole_shown, "dealer_blackjack": dealer_bj and hole_shown,
 		"active_seat": active_seat, "active_hand": active_hand, "legal": legal(active_seat) if active_seat >= 0 else [],
 		"shoe_left": shoe.size() - dealt, "shoe_size": shoe.size(), "reshuffled": reshuffled,
-		"min_bet": min_bet(), "max_bet": MAX_BET, "finished": phase == "done", "winner_seats": winners(),
+		"min_bet": min_bet(), "max_bet": table_max(), "finished": phase == "done", "winner_seats": winners(),
 		"last_action": last.duplicate(), "options": options.duplicate(),
 	}
 

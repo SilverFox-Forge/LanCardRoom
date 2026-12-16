@@ -6,7 +6,11 @@ extends RefCounted
 const SaveData = preload("res://ui/save_data.gd")
 const ICON := "💰"
 ## Coins for a finished round by mode: [won or safe, lost].
-const PAYOUT := {"solo": [10, 2], "daily": [25, 5], "lan": [8, 3], "eights": [15, 3], "fish": [15, 3], "murlan": [15, 3], "blackjack": [12, 3]}
+const PAYOUT := {"solo": [10, 2], "daily": [25, 5], "lan": [8, 3], "eights": [15, 3], "fish": [15, 3], "murlan": [15, 3], "blackjack": [0, 0]}
+## Blackjack is played with real coins, so a finished hand pays no extra reward (XP and
+## missions still count). Winnings and losses are settled by games/blackjack/bj_wallet.gd.
+## A small once-a-day top-up for a player who cannot cover a minimum bet.
+const BAILOUT := 100
 
 
 static func balance() -> int:
@@ -29,6 +33,20 @@ static func text(amount: int) -> String:
 	return "%s %d" % [ICON, amount]
 
 
+## May this player claim today's top-up? Only when the balance cannot cover min_bet.
+static func bailout_available(min_bet: int) -> bool:
+	return balance() < min_bet and String(SaveData.value("coins", "bailout_day", "")) != Time.get_date_string_from_system()
+
+
+## Claim the top-up: returns the coins added, or 0 when it is not available (once per local day).
+static func claim_bailout(min_bet: int) -> int:
+	if not bailout_available(min_bet):
+		return 0
+	SaveData.store("coins", "bailout_day", Time.get_date_string_from_system())
+	add(BAILOUT)
+	return BAILOUT
+
+
 ## Pay for one finished round, add weekly league points and show a toast.
 ## The daily challenge pays its big reward once per day; replays pay like solo.
 static func reward_round(mode: String, won: bool) -> int:
@@ -48,7 +66,8 @@ static func reward_round(mode: String, won: bool) -> int:
 	var xp: int = load("res://ui/xp.gd").round_xp(won)
 	load("res://ui/xp.gd").add(xp)
 	load("res://ui/missions.gd").note_game(mode, won)
-	_toast("+%d %s  ·  +%d XP  ·  +%d league pts%s" % [amount, ICON, xp, 3 if won else 1, extra])
+	var gain := "+%d %s  ·  " % [amount, ICON] if amount > 0 else ""
+	_toast("%s+%d XP  ·  +%d league pts%s" % [gain, xp, 3 if won else 1, extra])
 	return amount
 
 

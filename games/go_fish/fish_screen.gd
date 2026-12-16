@@ -45,7 +45,6 @@ func _refresh() -> void:
 		return
 	_stat_round = view.round_id
 	FishMatch.record_stats(view)
-	preload("res://ui/friends.gd").record_round(_session.players(), (view.get("winner_seats", []) as Array).has(view.your_seat))
 
 
 func _open_main_menu() -> void:

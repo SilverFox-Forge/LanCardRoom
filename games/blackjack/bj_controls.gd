@@ -2,10 +2,12 @@ extends RefCounted
 ## The blackjack table's bottom bar, rebuilt with the table: chip buttons and Deal while you
 ## bet, the insurance question, Hit/Stand/Double/Split on your turn, and Next hand for the LAN
 ## host. Also the round chip graphics for bets. Pure builders: the table passes callbacks in
-## `on` (add_chip(amount), clear, deal, rebuy, insure(take), act(code), next_hand, lobby).
+## `on` (add_chip(amount), clear, deal, bailout, sit_out, insure(take), act(code), next_hand, lobby).
+## Blackjack uses real coins: the table passes `mine` with chips = your wallet.
 
 const Style = preload("res://ui/style.gd")
 const Round = preload("res://games/blackjack/bj_round.gd")
+const Coins = preload("res://ui/coins.gd")
 const CHIPS := [10, 25, 100, 500]
 const CHIP_COLORS := {10: Color("#3a7bd5"), 25: Color("#3fa45b"), 100: Color("#2b2b33"), 500: Color("#8e4fc4")}
 
@@ -17,10 +19,12 @@ static func bar(view: Dictionary, mine: Dictionary, bet: int, busy: bool, host: 
 	var you: int = view.get("your_seat", -1)
 	if you < 0 or busy:
 		return null
-	var solo: bool = view.has("can_rebuy")
+	var solo: bool = view.get("solo", false)
 	if phase == "betting" or (phase == "done" and solo and not view.get("round_over", false)):
 		if phase == "betting" and int(mine.get("bet", 0)) > 0:
 			return _note("Bet placed · waiting for the others…")
+		if phase == "betting" and not solo and mine.get("out", false):
+			return _note("You are sitting this hand out · waiting for the others…")
 		return _betting(view, mine, bet, on)
 	if phase == "insurance" and Array(view.get("seats", [])).size() > you and not mine.get("decided", true):
 		return _insurance(mine, on)
@@ -40,22 +44,44 @@ static func _betting(view: Dictionary, mine: Dictionary, bet: int, on: Dictionar
 	var chips: int = mine.get("chips", 0)
 	var least: int = view.get("min_bet", Round.MIN_BET)
 	var row := _row()
+	var most: int = mini(int(view.get("max_bet", Round.MAX_BET)), chips)
 	if chips < least:
-		if view.get("can_rebuy", false):
-			row.add_child(Style.label("Out of chips!", 17, Style.DANGER))
-			row.add_child(_button("Rebuy 1000 chips", on.rebuy, true, 190))
-			return _panel(row)
-		return _note("Not enough chips for the minimum bet of %d." % least)
+		return _broke(view, least, on)
+	row.add_child(Style.label("Table %d-%d" % [least, int(view.get("max_bet", Round.MAX_BET))], 14, Style.CREAM))
 	for amount: int in CHIPS:
 		var chip := chip_button(amount, on.add_chip.bind(amount))
-		chip.disabled = bet + amount > mini(chips, Round.MAX_BET)
+		chip.disabled = bet + amount > most
 		row.add_child(chip)
 	row.add_child(_button("Clear", on.clear, false, 84))
 	var deal := _button("Deal · %d" % bet if bet > 0 else "Deal", on.deal, true, 140)
-	deal.disabled = bet < least or bet > chips
-	deal.tooltip_text = "Minimum bet %d" % least
+	deal.disabled = bet < least or bet > most
+	deal.tooltip_text = "Minimum bet %d, table maximum %d. Wins go to your coins, losses are gone." % [least, int(view.get("max_bet", Round.MAX_BET))]
 	row.add_child(deal)
 	return _panel(row)
+
+
+## Too few coins for the minimum bet: say so, point to ways to earn, offer the daily top-up
+## and (when others are playing) sitting the hand out.
+static func _broke(view: Dictionary, least: int, on: Dictionary) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	var text := "Not enough coins for the minimum bet of %d. Earn more from the daily chest, missions, the lucky wheel or other games." % least
+	var note := Style.label(text, 15, Style.CREAM)
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size.x = 420
+	box.add_child(note)
+	var row := _row()
+	if Coins.bailout_available(least):
+		row.add_child(_button("Free top-up +%d" % Coins.BAILOUT, on.bailout, true, 190))
+	else:
+		var done := Style.label("Today's free top-up is used. It comes back tomorrow.", 14, Style.GOLD)
+		done.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(done)
+	if view.get("solo", false) or Array(view.get("seats", [])).size() > 1:
+		row.add_child(_button("Watch this hand", on.sit_out, false, 170))
+	box.add_child(row)
+	return _panel(box)
 
 
 static func _insurance(mine: Dictionary, on: Dictionary) -> Control:
@@ -69,7 +95,10 @@ static func _insurance(mine: Dictionary, on: Dictionary) -> Control:
 	box.add_child(question)
 	var row := _row()
 	row.add_child(_button("No thanks", on.insure.bind(false), true, 130))
-	row.add_child(_button("Insure · %d" % cost, on.insure.bind(true), false, 130))
+	var insure := _button("Insure · %d" % cost, on.insure.bind(true), false, 130)
+	insure.disabled = int(mine.get("chips", 0)) < cost
+	insure.tooltip_text = "Needs %d coins" % cost if insure.disabled else ""
+	row.add_child(insure)
 	box.add_child(row)
 	return _panel(box)
 

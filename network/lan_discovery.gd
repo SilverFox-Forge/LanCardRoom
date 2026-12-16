@@ -6,7 +6,8 @@ extends Node
 signal rooms_changed
 
 const DISCOVERY_PORT := 37046
-const PROTOCOL := 1
+## 2: rooms run over WebSockets (0.1.8+), so older ENet builds no longer list them.
+const PROTOCOL := 2
 const QUERY := "LCR?%d" % PROTOCOL
 const REPLY_PREFIX := "LCR!"
 const QUERY_INTERVAL := 1.0
@@ -57,6 +58,8 @@ func stop_listening() -> void:
 
 
 func start_browsing() -> bool:
+	if OS.has_feature("web"):
+		return false  # Browsers have no UDP; the web build joins by code, address or the page it came from.
 	if _browser != null:
 		return true
 	var socket := PacketPeerUDP.new()

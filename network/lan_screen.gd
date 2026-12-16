@@ -15,9 +15,12 @@ const Profile = preload("res://ui/profile.gd")
 const Discovery = preload("res://network/lan_discovery.gd")
 const Lobby = preload("res://network/lobby_parts.gd")
 const BotRow = preload("res://network/bot_seats_row.gd")
+const WebBridge = preload("res://network/web_bridge.gd")
 const PANEL_WIDTH := 540.0
 
 static var open_for_join := false
+## Join this address as soon as the screen opens (the web page served by a host).
+static var auto_join_address := ""
 
 var _name := LineEdit.new()
 var _address := LineEdit.new()
@@ -82,7 +85,8 @@ func _ready() -> void:
 	_form.add_child(_name)
 	if open_for_join:
 		_form.add_child(_spacer(4))
-		_build_room_finder()
+		if not WebBridge.is_web():
+			_build_room_finder()
 		_form.add_child(_spacer(4))
 		_form.add_child(Style.label("Or type the room code or host address", 16, Color("#bfe3ea")))
 		_address.placeholder_text = "e.g. K7QX or 192.168.1.20"
@@ -90,6 +94,8 @@ func _ready() -> void:
 		_address.text = String(SaveData.value("prefs", "address", ""))
 		_form.add_child(_address)
 		var hint := Style.label("Both are shown on the host's lobby screen. Both devices must be on the same Wi-Fi.", 14, Color("#9fb8c2"))
+		if WebBridge.is_web():
+			_form.get_child(_form.get_child_count() - 2).text = "Type the room code or host address"
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_form.add_child(hint)
 	_form.add_child(_spacer(6))
@@ -132,7 +138,11 @@ func _ready() -> void:
 	LanLobby.room_notice.connect(_show_status)
 	resized.connect(_fit_panel)
 	_refresh()
-	if _name.text.is_empty():
+	if not auto_join_address.is_empty():
+		_address.text = auto_join_address
+		auto_join_address = ""
+		_submit_room.call_deferred()
+	elif _name.text.is_empty():
 		_name.grab_focus()
 	elif open_for_join and _address.text.is_empty():
 		_address.grab_focus()
@@ -146,10 +156,16 @@ func _submit_room() -> void:
 	if open_for_join:
 		SaveData.store("prefs", "address", target)
 		if RoomCode.looks_like_code(target):
-			target = RoomCode.decode(target, IP.get_local_addresses())
+			var locals := WebBridge.guess_local_addresses() if WebBridge.is_web() else IP.get_local_addresses()
+			target = RoomCode.decode(target, locals)
 			if target.is_empty():
 				_show_status("That room code doesn't match a room on this network. Check the code or type the address.")
 				return
+	# A secure https page may not reach ws:// on the LAN, so the web app joins from the host's own page.
+	if open_for_join and WebBridge.is_web() and WebBridge.page_host().is_empty() and target.is_valid_ip_address():
+		_show_status("Opening the room…")
+		WebBridge.open_room(target, _name.text.strip_edges(), Profile.face())
+		return
 	var message := LanLobby.join_room(target, _name.text) if open_for_join else LanLobby.host_room(_name.text)
 	_show_status(message if not message.is_empty() else ("Connecting…" if LanLobby.is_joining() else ""))
 	_refresh()
@@ -249,7 +265,7 @@ func _show_lobby() -> void:
 	_title.text = "%s Lobby" % LanLobby.game_title(game)
 	var roster := LanLobby.players()
 	if LanLobby.is_hosting():
-		_body.add_child(Lobby.join_card(LanLobby.best_address(), LanLobby.room_code(), LanLobby.host_addresses()))
+		_body.add_child(Lobby.join_card(LanLobby.best_address(), LanLobby.room_code(), LanLobby.host_addresses(), LanLobby.web_url()))
 	_body.add_child(Lobby.game_choice(game, LanLobby.is_hosting(), _choose_game))
 	var teams: Control = preload("res://network/team_room.gd").room_row(LanLobby)
 	if teams != null:

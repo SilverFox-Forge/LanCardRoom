@@ -47,9 +47,7 @@ func _refresh() -> void:
 	if _stat_hand == key:
 		return
 	_stat_hand = key
-	if BlackjackMatch.record_stats(view):
-		var won: bool = int(view.seats[view.your_seat].net) > 0
-		preload("res://ui/friends.gd").record_round(_session.players(), won)
+	BlackjackMatch.record_stats(view)
 
 
 func _open_main_menu() -> void:

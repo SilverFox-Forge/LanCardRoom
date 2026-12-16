@@ -15,7 +15,7 @@ const LEVELS := [
 const WORLDS := ["Clover Meadow", "Fountain Steps", "Cloud Isles", "Sky Castle", "Starlight Summit"]
 ## Badge text and one-line explanation for each rule.
 const RULES := {
-	"reverse": ["↺ Reverse", "Reverse: whoever ends with the Joker wins the round!"],
+	"reverse": ["🔄 Reverse", "Reverse: whoever ends with the Joker wins the round!"],
 	"speed": ["⚡ Speed", "Speed: the bots play fast and your time is short!"],
 	"no_shuffle": ["🔒 No shuffle", "No shuffle: nobody may rearrange their cards!"],
 }

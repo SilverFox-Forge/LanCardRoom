@@ -45,7 +45,7 @@ static func room_row(lobby: Node) -> Control:
 	var flip := func() -> void:
 		_open = not _open
 		lobby.roster_changed.emit()
-	var toggle := Style.button(("▾ " if _open else "＋ ") + "Add friend bot", flip, _open)
+	var toggle := Style.button(("▾ " if _open else "+ ") + "Add friend bot", flip, _open)
 	toggle.custom_minimum_size.y = 48
 	toggle.tooltip_text = "Fill an empty seat with a bot. It plays on this device."
 	box.add_child(toggle)

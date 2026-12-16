@@ -28,6 +28,7 @@ var time_scale := 1.0
 var _lobby: Node
 var _pending := ""
 var _next_id := FIRST_ID
+var _side_key := ""
 
 
 static func is_bot(player: Dictionary) -> bool:
@@ -130,6 +131,7 @@ func _people_first() -> void:
 
 
 func _on_match_changed() -> void:
+	_maybe_side_move()
 	var key := _turn_key()
 	if key.is_empty() or key == _pending:
 		return
@@ -150,7 +152,7 @@ func _turn_key() -> String:
 	if seat < 0 or seat >= ids.size() or ids[seat] >= 0:
 		return ""
 	var view: Dictionary = _lobby.get("_game").public_view()
-	return "%d/%d/%d/%d" % [_lobby.get("_round_id"), seat, int(view.get("turn", 0)), int(view.get("moves", -1))]
+	return "%d/%d/%d/%d/%d" % [_lobby.get("_round_id"), seat, int(view.get("turn", 0)), int(view.get("moves", -1)), int(view.get("aim_slot", -1))]
 
 
 func _active_seat() -> int:
@@ -171,3 +173,35 @@ func _act(key: String) -> void:
 			return  # accepted: the published view already scheduled whatever comes next
 	# Nothing was accepted. Try again shortly rather than leave the round stuck.
 	get_tree().create_timer(1.0).timeout.connect(_on_match_changed)
+
+
+## A bot that a person is about to draw from may rearrange its hand first, like in solo.
+## Once per turn, shortly after the turn starts, and never while a bot is reaching.
+func _maybe_side_move() -> void:
+	if _lobby == null or not _lobby.is_hosting() or not _lobby.call("_running"):
+		return
+	var game: RefCounted = _lobby.get("_game")
+	var seat := _active_seat()
+	var ids: Array[int] = _lobby.get("_seat_ids")
+	if seat < 0 or seat >= ids.size() or ids[seat] < 0:
+		return
+	var view: Dictionary = game.public_view()
+	var key := "%d/%d" % [_lobby.get("_round_id"), int(view.get("turn", 0))]
+	if key == _side_key:
+		return
+	_side_key = key
+	var round_id: int = _lobby.get("_round_id")
+	get_tree().create_timer(maxf(0.01, 0.5 * time_scale)).timeout.connect(func() -> void:
+		if _lobby == null or not _lobby.call("_running") or int(_lobby.get("_round_id")) != round_id:
+			return
+		var now: Dictionary = game.public_view()
+		if "%d/%d" % [round_id, int(now.get("turn", 0))] != key:
+			return
+		var move: Array = game.bot_side_move(Difficulty.current())
+		if move.size() != 2:
+			return
+		var target := int(move[0])
+		var current_ids: Array[int] = _lobby.get("_seat_ids")
+		if target < 0 or target >= current_ids.size() or current_ids[target] >= 0:
+			return
+		_lobby.call("_apply_action", current_ids[target], "arrange", round_id, int(game.turn()), Array(move[1]).duplicate()))

@@ -46,7 +46,7 @@ static func restore_seat(lobby: Node, seat: int, peer_id: int) -> void:
 	var old_id: int = lobby._seat_ids[seat]
 	if old_id != peer_id:
 		if lobby._connected(old_id):
-			(lobby.multiplayer.multiplayer_peer as ENetMultiplayerPeer).disconnect_peer(old_id)
+			Match.kick(lobby.multiplayer.multiplayer_peer, old_id)
 		for table: Dictionary in [lobby._tokens, lobby._addresses]:
 			table[peer_id] = table.get(old_id, "")
 			table.erase(old_id)
@@ -74,8 +74,8 @@ static func rejoin_loop(lobby: Node, attempt: int) -> void:
 	while lobby._rejoining and attempt == lobby._join_attempt and Time.get_ticks_msec() < deadline:
 		lobby.room_notice.emit("Reconnecting…")
 		var old: MultiplayerPeer = lobby.multiplayer.multiplayer_peer
-		var peer := ENetMultiplayerPeer.new()
-		if peer.create_client(lobby._host_address, lobby.PORT) == OK:
+		var peer := Match.client_peer(lobby._host_address, lobby.PORT)
+		if peer != null:
 			lobby.multiplayer.multiplayer_peer = peer
 			lobby._status = lobby.Status.JOINING
 		if old != null:

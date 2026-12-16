@@ -82,3 +82,10 @@ func bot_delay(_seat: int, _speed: int, _skill: int, _pace: float) -> float:
 ## order until one is accepted. Built from this seat's own hand and public state only.
 func bot_moves(_seat: int, _skill: int) -> Array:
 	return []
+
+
+## Host only: something a bot seat does on someone else's turn (for example rearranging its
+## hand before a person draws from it). Returns [seat, order] for the "arrange" action or [].
+## The room only runs it when that seat is a bot and a person is the active player.
+func bot_side_move(_skill: int) -> Array:
+	return []

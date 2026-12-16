@@ -24,7 +24,8 @@ static func claim() -> Dictionary:
 	if not available():
 		return {}
 	var last := String(SaveData.value("chest", "last", ""))
-	var run := streak() + 1 if last == _yesterday() else 1
+	# A streak shield saves the streak after exactly one missed day.
+	var run := streak() + 1 if last == _yesterday() or load("res://ui/streak_shield.gd").rescue(last, _today()) else 1
 	SaveData.store("chest", "last", _today())
 	SaveData.store("chest", "streak", run)
 	var reward := {"coins": randi_range(20, 60) + mini(STREAK_BONUS * (run - 1), MAX_BONUS), "booster": "", "streak": run}

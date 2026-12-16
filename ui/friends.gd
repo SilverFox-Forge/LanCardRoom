@@ -41,6 +41,18 @@ static func record_round(roster: Array, won: bool) -> Array[String]:
 	return made
 
 
+## The same from a table view (solo or LAN): every other seat named like a bot counts. A person
+## who happens to carry a bot's name counts too, which is harmless. Safe for views without names.
+static func record_view(view: Dictionary, won: bool) -> Array[String]:
+	var names: Array = view.get("seat_names", [])
+	var mine: int = view.get("your_seat", -1)
+	var roster := [{"name": "You"}]
+	for seat in range(names.size()):
+		if seat != mine:
+			roster.append({"name": String(names[seat])})
+	return record_round(roster, won)
+
+
 ## Number of bots that are your friends.
 static func friend_count() -> int:
 	var total := 0

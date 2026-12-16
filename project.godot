@@ -3,10 +3,14 @@ config_version=5
 [application]
 
 config/name="LAN Card Room"
-config/version="0.1.7"
+config/version="0.1.8"
 config/icon="res://assets/lcr_icon.png"
 run/main_scene="res://main_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[audio]
+
+general/default_playback_type.web=0
 
 [autoload]
 

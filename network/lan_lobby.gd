@@ -23,6 +23,7 @@ const Match = preload("res://network/lan_match.gd")
 const Seats = preload("res://network/lan_seats.gd")
 const RoomCode = preload("res://network/room_code.gd")
 const Profile = preload("res://ui/profile.gd")
+const WebHost = preload("res://network/web_host.gd")
 
 const GAMES := {"old_maid": OldMaidMatch, "eights": EightsMatch, "fish": FishMatch, "murlan": preload("res://network/matches/murlan_match.gd"), "blackjack": preload("res://network/matches/blackjack_match.gd")}
 const GAME_ORDER: Array[String] = ["old_maid", "eights", "fish", "murlan", "blackjack"]
@@ -58,6 +59,7 @@ var _round_started_ms := 0
 var _turn_started_ms := 0
 var _view_received_ms := 0
 var _discovery := Discovery.new()
+var _web := WebHost.new()
 var _away: Dictionary = {}  # seat -> true while a guest has dropped but may return
 var _tokens: Dictionary = {}  # peer id -> rejoin token (host only, never published)
 var _addresses: Dictionary = {}  # peer id -> remote address (host only)
@@ -71,7 +73,9 @@ var _scored_round := 0
 
 
 func _ready() -> void:
+	preload("res://network/web_bridge.gd").install_fonts()
 	add_child(_discovery)
+	add_child(_web)
 	multiplayer.connected_to_server.connect(_request_seat)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
@@ -85,11 +89,11 @@ func host_room(display_name: String) -> String:
 	var player_name := display_name.strip_edges()
 	if not Match.valid_name(player_name, MAX_NAME_LENGTH):
 		return "Enter a display name of 1–24 characters."
-	var peer := ENetMultiplayerPeer.new()
-	# Leave space for a join request to receive a helpful room-full response.
-	var error := peer.create_server(PORT, MAX_PLAYERS * 2)
-	if error != OK:
-		return "Could not host on UDP port %d. Check whether the game is already hosting." % PORT
+	if OS.has_feature("web"):
+		return "Browsers can't host rooms. Host from the Windows or Android app and join from here."
+	var peer := Match.server_peer(PORT)
+	if peer == null:
+		return "Could not host on port %d. Check whether the game is already hosting." % PORT
 
 	var api := multiplayer as SceneMultiplayer
 	api.server_relay = false
@@ -97,6 +101,7 @@ func host_room(display_name: String) -> String:
 	_status = Status.HOSTING
 	_roster.append(Match.new_player(SERVER_ID, player_name, Profile.face()))
 	_discovery.start_listening(_room_info)
+	_web.start()
 	roster_changed.emit()
 	return ""
 
@@ -112,9 +117,8 @@ func join_room(address: String, display_name: String) -> String:
 	if not host_address.is_valid_ip_address() or host_address.contains(":"):
 		return "Enter the host’s IPv4 address or room code."
 
-	var peer := ENetMultiplayerPeer.new()
-	var error := peer.create_client(host_address, PORT)
-	if error != OK:
+	var peer := Match.client_peer(host_address, PORT)
+	if peer == null:
 		return "Could not open a connection to that address."
 
 	multiplayer.multiplayer_peer = peer
@@ -135,6 +139,7 @@ func leave_room() -> void:
 
 	_status = Status.IDLE
 	_discovery.stop_listening()
+	_web.stop()
 	_join_attempt += 1
 	_pending_name = ""
 	_rejoining = false
@@ -181,6 +186,11 @@ func host_addresses() -> PackedStringArray:
 func best_address() -> String:
 	var ranked := RoomCode.ranked(host_addresses())
 	return ranked[0] if not ranked.is_empty() else ""
+
+
+## The page iPhones and other browsers open to join, or "" when it could not be served.
+func web_url() -> String:
+	return WebHost.url_for(best_address()) if _web.is_serving() else ""
 
 
 ## The four-character code for best_address(), or "".

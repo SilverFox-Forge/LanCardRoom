@@ -164,6 +164,7 @@ static func record_stats(view: Dictionary) -> void:
 	if view.get("teams", false):
 		won = seat >= 0 and Teams.team_of(seat) == int(view.get("winning_team", -1))
 	Profile.record_game("murlan", won, place)
+	preload("res://ui/friends.gd").record_view(view, won)
 
 
 static func _lobby() -> Node:

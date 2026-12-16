@@ -7,8 +7,13 @@ extends "res://network/matches/lan_game.gd"
 ## with [code, amount] and the bj_round.gd codes; the turn id is the round's move counter.
 ## Hidden information: the hole card is -1 in every view until the dealer reveals it, and the
 ## shoe never leaves the host. Hands are face up, so seat_view() adds nothing private.
-## Table chips carry over between hands in a static map by roster id; a seat that cannot cover
-## the minimum bet gets a fresh 1000 at the next deal. LAN bots (network/lan_bots.gd, negative
+## Real coins: every player plays with the coins in their OWN wallet. The host never knows or
+## changes anyone's wallet. Its round only keeps virtual table stacks (refreshed every hand, so
+## doubling and splitting always work on the host) and the public results; each device debits
+## and credits its own wallet from those results (games/blackjack/bj_wallet.gd), and limits
+## its own player's bets, doubles and insurance to that wallet. A player who cannot cover the
+## minimum sits the hand out (SIT_OUT). The table minimum and cap are TABLE_MIN and TABLE_MAX.
+## Bots (network/lan_bots.gd, negative ids) play with virtual stacks. LAN bots (network/lan_bots.gd, negative
 ## ids) bet and decline insurance by themselves, then play through bot_moves().
 ## Night points: +3 for ending the hand ahead, +1 for breaking even.
 
@@ -19,13 +24,15 @@ const Difficulty = preload("res://games/bot_difficulty.gd")
 const ID := "blackjack"
 const TITLE := "Blackjack"
 const SEATS := 5
-const START_CHIPS := 1000
+## Table limits (the cap guards a big bet), and the virtual stack the host gives a person
+## each hand: enough for the biggest bet plus doubles, splits and insurance.
+const TABLE_MIN := 10
+const TABLE_MAX := 500
+const PERSON_STACK := TABLE_MAX * 5
+const BOT_STACK := 1000
 const DEALER_NAME := "Honey"
 const DEALER_FACE := 12
 const THINK_DELAYS := [2.0, 1.4, 0.9]
-
-## roster id -> table chips, kept between hands (and rooms) on the host.
-static var _chips: Dictionary = {}
 
 var _round := Round.new()
 var _ids: Array[int] = []
@@ -52,10 +59,9 @@ func start(seat_count: int, _first_seat: int) -> bool:
 		_ids.append(-90000 - _ids.size())
 	var stacks := []
 	for id: int in _ids:
-		var chips := int(_chips.get(id, START_CHIPS))
-		stacks.append(chips if chips >= Round.MIN_BET else START_CHIPS)
+		stacks.append(BOT_STACK if id < 0 else PERSON_STACK)
 	_round.rng.randomize()
-	_round.setup(seat_count, stacks, {})
+	_round.setup(seat_count, stacks, {"min_bet": TABLE_MIN, "max_bet": TABLE_MAX})
 	_round.begin_hand()
 	for seat in range(seat_count):
 		if _ids[seat] < 0 and lobby != null:
@@ -82,6 +88,8 @@ func apply(seat: int, kind: String, turn_id: int, args: Array) -> bool:
 			done = _round.bet(seat, int(args[1]))
 		Round.INSURE, Round.DECLINE:
 			done = _round.insure(seat, code == Round.INSURE)
+		Round.SIT_OUT:
+			done = _round.sit_out(seat)
 		_:
 			if Round.ACTIONS.has(code):
 				done = _round.act(seat, turn_id, Round.ACTIONS[code])
@@ -98,14 +106,14 @@ func _after_change() -> void:
 		if _ids[seat] < 0:
 			_round.insure(seat, false)
 	_round.finish_dealer()
-	if _round.phase == "done":
-		for seat in range(_ids.size()):
-			_chips[_ids[seat]] = _round.chips[seat]
 
 
 func public_view() -> Dictionary:
 	var view := _round.public_state()
 	view.hand_no = 1
+	# Seat chips are virtual on the host: tables show only your own wallet.
+	view.real_money = true
+	view.hide_chips = true
 	view.dealer_name = DEALER_NAME
 	view.dealer_face = DEALER_FACE
 	return view
@@ -171,6 +179,7 @@ static func record_stats(view: Dictionary) -> bool:
 		return false
 	var net: int = seats[seat].get("net", 0)
 	Profile.record_game("blackjack", net > 0, 1 if net > 0 else 0)
+	preload("res://ui/friends.gd").record_view(view, net > 0)
 	return true
 
 

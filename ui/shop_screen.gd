@@ -16,9 +16,11 @@ const Packs = preload("res://ui/packs.gd")
 const PackOpening = preload("res://ui/pack_opening.gd")
 const Prices = preload("res://ui/shop_prices.gd")
 const Boosters = preload("res://games/old_maid/boosters.gd")
+const Deals = preload("res://ui/daily_deals.gd")
+const Shield = preload("res://ui/streak_shield.gd")
 const MENU := "res://main_menu.tscn"
 const THUMB := Vector2(120, 68)
-const TABS := ["Backs", "Tables", "Frames", "Faces", "Titles", "Boosters", "Packs"]
+const TABS := ["Deals", "Backs", "Tables", "Frames", "Faces", "Titles", "Boosters", "Packs"]
 
 static var tab := 0
 var _body: VBoxContainer
@@ -38,13 +40,14 @@ func _build() -> void:
 	_coins.text = Coins.text(Coins.balance())
 	_build_tabs()
 	match tab:
-		0: _build_backs()
-		1: _build_themes()
-		2: _build_frames()
-		3: _build_faces()
-		4: _build_titles()
-		5: _build_boosters()
-		6: _build_packs()
+		0: _build_deals()
+		1: _build_backs()
+		2: _build_themes()
+		3: _build_frames()
+		4: _build_faces()
+		5: _build_titles()
+		6: _build_boosters()
+		7: _build_packs()
 	_body.add_child(Style.label("Earn coins by finishing games, missions and the lucky wheel.", 14, Style.SOFT_GOLD))
 
 
@@ -76,6 +79,74 @@ func _grid(title: String, note: String) -> HFlowContainer:
 	row.add_theme_constant_override("v_separation", 10)
 	box.add_child(row)
 	return row
+
+
+func _build_deals() -> void:
+	Deals.mark_seen()
+	var deals := Deals.today()
+	var box := Frame.section(_body, "Today's deals", "Limited time: these change at midnight (%s left)." % Deals.time_left())
+	if deals.is_empty():
+		box.add_child(Style.label("You own everything the deals could offer. Come back after new items arrive.", 15, Style.CREAM))
+		return
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("v_separation", 10)
+	box.add_child(row)
+	for deal in deals:
+		var item := VBoxContainer.new()
+		item.add_theme_constant_override("separation", 4)
+		item.custom_minimum_size.x = 150
+		var holder := CenterContainer.new()
+		holder.custom_minimum_size = Vector2(150, 110)
+		holder.add_child(_deal_art(deal))
+		item.add_child(holder)
+		var caption := Style.label("%s\n-%d%%" % [deal.name, int(deal.off)], 14, Style.CREAM)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		item.add_child(caption)
+		var button: Button
+		if deal.bought:
+			button = Style.button("✓ Bought", func() -> void: pass)
+			button.disabled = true
+		else:
+			button = Style.button("%s  (was %d)" % [Coins.text(int(deal.sale)), int(deal.price)], _buy_deal.bind(int(deal.slot)), true)
+			button.disabled = Coins.balance() < int(deal.sale)
+		button.custom_minimum_size = Vector2(0, 42)
+		item.add_child(button)
+		row.add_child(item)
+
+
+## A picture for a deal: the item's own art where the shop has one.
+func _deal_art(deal: Dictionary) -> Control:
+	match String(deal.kind):
+		"back":
+			var art := CardArt.back(Vector2(64, 96), int(deal.index))
+			art.custom_minimum_size = Vector2(64, 96)
+			return art
+		"table":
+			var thumb := TextureRect.new()
+			thumb.texture = Themes.texture(int(deal.index))
+			thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			thumb.custom_minimum_size = THUMB
+			return thumb
+		"frame":
+			var portrait: Control = preload("res://network/scoreboard.gd").round_portrait(Profile.face(), 56.0)
+			Frames.decorate(portrait, 56.0, int(deal.index))
+			return portrait
+		"face":
+			var pair := HBoxContainer.new()
+			for card in [39, 13]:
+				pair.add_child(CardArt.face_styled(card, Vector2(44, 66), int(deal.index)))
+			return pair
+	return Style.label(String(deal.name), 17, Style.GOLD)
+
+
+func _buy_deal(slot: int) -> void:
+	if Deals.buy(slot):
+		Sfx.play("unlock")
+		load("res://ui/album.gd").check_rewards()
+	_build()
 
 
 func _build_backs() -> void:
@@ -177,6 +248,28 @@ func _build_boosters() -> void:
 		buy.custom_minimum_size = Vector2(130, 44)
 		buy.disabled = Coins.balance() < Prices.BOOSTER
 		line.add_child(buy)
+	_build_shield_row(box)
+
+
+func _build_shield_row(box: VBoxContainer) -> void:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 10)
+	box.add_child(line)
+	var name := Style.label("🔥 Streak shield  ×%d" % Shield.count(), 18)
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name.tooltip_text = "Saves your login calendar or daily gift streak when you miss one day. Used automatically. You can keep up to %d." % Shield.MAX
+	line.add_child(name)
+	var buy := Style.button("Buy  " + Coins.text(Shield.PRICE), _buy_shield, true)
+	buy.custom_minimum_size = Vector2(130, 44)
+	buy.disabled = Coins.balance() < Shield.PRICE or Shield.count() >= Shield.MAX
+	line.add_child(buy)
+
+
+func _buy_shield() -> void:
+	if Shield.buy():
+		Sfx.play("unlock")
+	_build()
 
 
 func _build_packs() -> void:

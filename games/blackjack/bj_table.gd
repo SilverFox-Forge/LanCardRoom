@@ -21,6 +21,8 @@ const Fx = preload("res://network/table_fx.gd")
 const Extras = preload("res://network/table_extras.gd")
 const SeatDress = preload("res://ui/seat_dress.gd")
 const CardFlip = preload("res://ui/card_flip.gd")
+const Wallet = preload("res://games/blackjack/bj_wallet.gd")
+const Coins = preload("res://ui/coins.gd")
 const DEALER := Vector2(0.5, 0.2)
 const SHOE := Vector2(0.84, 0.19)
 const CARDS_Y := 0.5
@@ -52,6 +54,11 @@ var _sent := ""
 var _reacting := false
 var _cued := ""
 var _settled := ""
+## Your real coins settle through this from every view (see bj_wallet.gd).
+var _wallet := Wallet.new()
+## Coins already in the wallet whose arrival the counter has not shown yet (until the cards land).
+var _held := 0
+var _counter: Label
 
 
 func _ready() -> void:
@@ -98,13 +105,17 @@ func show_match(view: Dictionary) -> void:
 	visible = not view.is_empty()
 	if not visible:
 		_motion.reset()
+		_wallet.cancel()
+		_held = 0
 		return
+	if view.get("real_money", false):
+		var moved := _wallet.sync(view)
+		_held += int(moved.credit)
 	var hand_key := _hand_key()
 	if hand_key != _bet_hand and view.get("phase", "") in ["betting", "done"]:
 		_bet_hand = hand_key
-		var chips: int = _mine().get("chips", 0)
 		var wanted: int = view.get("last_bet", _last_bet)
-		_bet = clampi(maxi(wanted, int(view.get("min_bet", Round.MIN_BET))), 0, mini(chips, Round.MAX_BET))
+		_bet = clampi(maxi(wanted, int(view.get("min_bet", Round.MIN_BET))), 0, _cap())
 	var old_spots := _spots.duplicate()
 	var events := _motion.plan(prev, view)
 	_render()
@@ -122,6 +133,18 @@ func _process(_delta: float) -> void:
 
 func _hand_key() -> String:
 	return "%d/%d" % [int(_view.get("round_id", 0)), int(_view.get("hand_no", 0))]
+
+
+## Your coins (real money) or, without it, your seat's table chips.
+func _wallet_coins() -> int:
+	if bool(_view.get("real_money", false)):
+		return Coins.balance()
+	return int(_mine().get("chips", 0))
+
+
+## The most you may bet: the table maximum and what you own.
+func _cap() -> int:
+	return mini(int(_view.get("max_bet", Round.MAX_BET)), _wallet_coins())
 
 
 func _you() -> int:
@@ -295,7 +318,7 @@ func _add_hand_badge(hand: Dictionary, landed: Array, at: Vector2) -> void:
 		var gain: int = int(hand.paid) - int(hand.bet)
 		text = RESULT_TEXT.get(hand.result, "")
 		if gain != 0:
-			text += "  %s%d" % ["+" if gain > 0 else "−", absi(gain)]
+			text += "  %s%d" % ["+" if gain > 0 else "-", absi(gain)]
 		match hand.result:
 			"win", "blackjack":
 				fill = Style.SAFE
@@ -364,8 +387,7 @@ func _add_portrait(seat: int, info: Dictionary, you: bool, active: bool, at: Vec
 		column.modulate = Color(1, 1, 1, 0.5)
 	SeatDress.seat(rim, diameter, you)
 	var who: String = "You" if you else _view.seat_names[seat]
-	var chips: int = info.chips
-	var text := "%s · %s" % [who, "out of chips" if info.out else str(chips)]
+	var text := "%s · %s" % [who, _seat_note(info, you)]
 	var edge := Style.GOLD if active else Style.TEAL_EDGE
 	var tag := _badge(text, 14, Style.CREAM, edge)
 	tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -373,6 +395,18 @@ func _add_portrait(seat: int, info: Dictionary, you: bool, active: bool, at: Vec
 	_pieces.add_child(column)
 	Extras.place(column, Vector2(at.x / size.x, at.y / size.y + 0.03), Vector2(150, diameter + 60.0))
 	_points[seat] = at
+
+
+## What the name tag says after the name. Your own coins are shown in the counter; on LAN the
+## others' stacks are virtual, so only the result of the hand shows.
+func _seat_note(info: Dictionary, you: bool) -> String:
+	if _view.get("hide_chips", false) or (you and _view.get("real_money", false)):
+		if info.out:
+			return "sitting out"
+		if _view.get("phase", "") == "done" and not info.hands.is_empty():
+			return "%+d" % int(info.net)
+		return "playing" if not info.hands.is_empty() else "ready"
+	return "out of coins" if info.out else str(info.chips)
 
 
 func _add_goal_line() -> void:
@@ -416,10 +450,26 @@ func _add_turn_chip() -> void:
 func _add_bar() -> void:
 	var host: bool = session != null and session.is_hosting()
 	var on := {
-		"add_chip": _add_chip, "clear": _clear_bet, "deal": _deal, "rebuy": _rebuy, "insure": _insure,
-		"act": _act, "next_hand": _next_hand, "lobby": _lobby,
+		"add_chip": _add_chip, "clear": _clear_bet, "deal": _deal, "bailout": _bailout, "sit_out": _sit_out,
+		"insure": _insure, "act": _act, "next_hand": _next_hand, "lobby": _lobby,
 	}
-	var bar := Controls.bar(_view, _mine(), _bet, _motion.busy() or _sent == _sent_key(), host, on)
+	var mine := _mine().duplicate(true)
+	var view := _view
+	if bool(_view.get("real_money", false)):
+		# Your wallet decides what you can afford, whatever the host's virtual stack says.
+		mine.chips = Coins.balance()
+		view = _view.duplicate()
+		var legal: Array = []
+		var hands: Array = mine.get("hands", [])
+		var stake := 0
+		if int(_view.get("active_hand", 0)) < hands.size():
+			stake = int(hands[int(_view.active_hand)].bet)
+		for action: String in _view.get("legal", []):
+			if action in ["double", "split"] and Coins.balance() < stake:
+				continue
+			legal.append(action)
+		view.legal = legal
+	var bar := Controls.bar(view, mine, _bet, _motion.busy() or _sent == _sent_key(), host, on)
 	if bar == null:
 		return
 	_pieces.add_child(bar)
@@ -427,13 +477,15 @@ func _add_bar() -> void:
 	bar.position = Vector2((size.x - bar.size.x) * 0.5, size.y - bar.size.y - 6.0)
 
 
-## Your chips, large, at the bottom left.
+## Your coins, large, at the bottom left. Winnings appear once the cards have landed.
 func _add_chip_counter() -> void:
 	if _you() < 0:
 		return
-	var chips: int = _mine().get("chips", 0)
-	var counter := _badge("Chips  %d" % chips, 19, Style.GOLD, Style.GOLD, Color(0.07, 0.15, 0.27, 0.95))
-	counter.tooltip_text = "Your table chips (not shop coins)"
+	var real: bool = _view.get("real_money", false)
+	var shown := maxi(0, Coins.balance() - _held) if real else int(_mine().get("chips", 0))
+	var counter := _badge("%s  %d" % [Coins.ICON, shown] if real else "Chips  %d" % shown, 19, Style.GOLD, Style.GOLD, Color(0.07, 0.15, 0.27, 0.95))
+	counter.tooltip_text = "Your coins. Blackjack uses your real coins: what you win you keep, what you lose is gone." if real else "Your table chips"
+	_counter = counter
 	_pieces.add_child(counter)
 	counter.reset_size()
 	counter.position = Vector2(14.0, size.y - counter.size.y - 12.0)
@@ -462,13 +514,103 @@ func _after_render() -> void:
 		return
 	var net: int = mine.net
 	var natural: bool = Array(mine.hands).any(func(hand: Dictionary) -> bool: return hand.result == "blackjack")
-	_sfx("safe" if natural else ("win" if net > 0 else ("joker" if net < 0 else "tap")))
+	var all_push: bool = Array(mine.hands).all(func(hand: Dictionary) -> bool: return hand.result == "push")
+	_sfx("safe" if natural else ("win" if net > 0 else ("joker" if net < 0 else ("pair" if all_push else "tap"))))
+	_settle_coins(net, all_push, natural)
 	var outcome := {"finished": true, "winner_seats": [you] if net > 0 else [], "your_seat": you if net != 0 else -1}
 	preload("res://ui/table_celebrate.gd").check(self, outcome, "fish")
 	if bool(_view.get("dealer_blackjack", false)):
 		_fx.bubble("dealer", "Dealer has blackjack!", _points.get("dealer", _point(DEALER)) + Vector2(0, 70), false)
 	elif Rules.value(Array(_view.dealer_cards)) > 21:
 		_fx.bubble("dealer", "Dealer busts!", _points.get("dealer", _point(DEALER)) + Vector2(0, 70), true)
+
+
+## Wins and losses with real coins: coins fly to your counter (win) or away to the house
+## (loss), the counter pulses and shows the new total, and a push gets its own small cheer.
+func _settle_coins(net: int, all_push: bool, natural: bool) -> void:
+	if not bool(_view.get("real_money", false)):
+		return
+	_held = 0
+	var counter_at := Vector2(86.0, size.y - 34.0)
+	var house_at := _point(DEALER)
+	if _counter != null and is_instance_valid(_counter):
+		_counter.text = "%s  %d" % [Coins.ICON, Coins.balance()]
+		counter_at = _counter.global_position - global_position + _counter.size * 0.5
+		_pulse(_counter, Color("#8dff9d") if net > 0 else (Color("#ff8a8a") if net < 0 else Color("#fff2b0")))
+	if net > 0:
+		_fly_coins(net, house_at, counter_at, natural)
+		_float_text("+%d" % net, counter_at + Vector2(0, -44), Color("#8dff9d"))
+	elif net < 0:
+		_fly_coins(-net, counter_at, house_at)
+		_float_text("%d" % net, counter_at + Vector2(0, -44), Color("#ff8a8a"))
+	elif all_push:
+		var stake := Wallet.stake_of(_mine())
+		_fly_coins(stake, _point(Vector2(0.5, 0.55)), counter_at)
+		_float_text("Push · bet returned", _point(Vector2(0.5, 0.56)), Color("#fff2b0"))
+		_sparkle(_point(Vector2(0.5, 0.56)))
+
+
+## A stream of coin emoji from one point to another. amount decides how many (4 to 14).
+func _fly_coins(amount: int, from: Vector2, to := Vector2.ZERO, big := false) -> void:
+	if to == Vector2.ZERO:
+		to = Vector2(86.0, size.y - 34.0)
+	var low: int = maxi(1, int(_view.get("min_bet", 10)))
+	var count := clampi(3 + int(amount / float(low)), 4, 14) + (4 if big else 0)
+	for index in range(count):
+		var coin := Style.label(Coins.ICON, 28)
+		coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		coin.position = from + Vector2(randf_range(-40.0, 40.0), randf_range(-20.0, 20.0))
+		coin.modulate.a = 0.0
+		add_child(coin)
+		var tween := coin.create_tween()
+		tween.tween_interval(index * 0.07)
+		tween.tween_property(coin, "modulate:a", 1.0, 0.06)
+		tween.tween_property(coin, "position", to - Vector2(14.0, 18.0) + Vector2(randf_range(-10.0, 10.0), randf_range(-6.0, 6.0)), 0.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+		tween.parallel().tween_property(coin, "scale", Vector2(0.6, 0.6), 0.75)
+		tween.tween_property(coin, "modulate:a", 0.0, 0.12)
+		if index % 3 == 0:
+			tween.tween_callback(_sfx.bind("coin", 1.0 + index * 0.04))
+		tween.tween_callback(coin.queue_free)
+
+
+func _float_text(text: String, at: Vector2, color: Color) -> void:
+	var label := Style.label(text, 26, color)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	label.add_theme_constant_override("outline_size", 6)
+	label.position = at - Vector2(60, 0)
+	add_child(label)
+	var tween := label.create_tween()
+	tween.tween_property(label, "position:y", at.y - 60.0, 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.5).set_delay(1.0)
+	tween.tween_callback(label.queue_free)
+
+
+## The counter swells and flashes a colour once when the coins arrive.
+func _pulse(node: Control, color: Color) -> void:
+	node.pivot_offset = node.size * 0.5
+	var tween := node.create_tween()
+	tween.tween_interval(0.7)
+	tween.tween_property(node, "modulate", color, 0.1)
+	tween.parallel().tween_property(node, "scale", Vector2(1.25, 1.25), 0.12)
+	tween.tween_property(node, "scale", Vector2.ONE, 0.2)
+	tween.parallel().tween_property(node, "modulate", Color.WHITE, 0.4)
+
+
+## A few sparkles rising from a point (the small push celebration).
+func _sparkle(at: Vector2) -> void:
+	for index in range(8):
+		var star := Style.label("✨", 22)
+		star.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		star.position = at + Vector2(randf_range(-70.0, 70.0), randf_range(-10.0, 20.0))
+		star.modulate.a = 0.0
+		add_child(star)
+		var tween := star.create_tween()
+		tween.tween_interval(index * 0.06)
+		tween.tween_property(star, "modulate:a", 1.0, 0.1)
+		tween.tween_property(star, "position:y", star.position.y - 70.0, 0.9)
+		tween.parallel().tween_property(star, "modulate:a", 0.0, 0.9).set_delay(0.2)
+		tween.tween_callback(star.queue_free)
 
 
 ## Speech bubbles: what another player just did, a bot's quip, a reshuffle.
@@ -498,7 +640,7 @@ func _sent_key() -> String:
 
 
 func _add_chip(amount: int) -> void:
-	_bet = mini(_bet + amount, mini(int(_mine().get("chips", 0)), Round.MAX_BET))
+	_bet = mini(_bet + amount, _cap())
 	_render()
 
 
@@ -513,9 +655,23 @@ func _deal() -> void:
 	_last_bet = _bet
 
 
-func _rebuy() -> void:
-	if session != null and session.has_method("rebuy"):
-		session.rebuy()
+## The once-a-day top-up for a player who cannot cover the minimum bet.
+func _bailout() -> void:
+	var amount := 0
+	if session != null and session.has_method("claim_bailout"):
+		amount = session.claim_bailout()
+	else:
+		amount = Coins.claim_bailout(int(_view.get("min_bet", Round.MIN_BET)))
+	if amount > 0:
+		_sfx("coin")
+		_fly_coins(amount, Vector2(size.x * 0.5, size.y * 0.8))
+		_bet = clampi(maxi(_last_bet, int(_view.get("min_bet", Round.MIN_BET))), 0, _cap())
+	_render()
+
+
+## Sit this hand out (not enough coins): the others play on.
+func _sit_out() -> void:
+	_send(Round.SIT_OUT, 0)
 
 
 func _insure(take: bool) -> void:

@@ -109,3 +109,4 @@ static func record_stats(view: Dictionary) -> void:
 	var won: bool = (view.get("winner_seats", []) as Array).has(seat)
 	var place: int = 1 if won else (view.get("finish_order", []) as Array).find(seat) + 1
 	Profile.record_game("fish", won, place)
+	preload("res://ui/friends.gd").record_view(view, won)

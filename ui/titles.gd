@@ -6,7 +6,7 @@ extends RefCounted
 const SaveData = preload("res://ui/save_data.gd")
 const DEFAULT := "rookie"
 ## [id, name, kind, param, price]. kind: free, shop, level (param = level), ach (achievement id),
-## album (page id) or missions (streak days).
+## album (page id), missions (streak days) or pass (finish a Garden Pass season).
 const LIST := [
 	["rookie", "Rookie", "free", "", 0],
 	["card_shark", "Card Shark", "shop", "", 400],
@@ -24,6 +24,7 @@ const LIST := [
 	["gallery_owner", "Gallery Owner", "album", "frames", 0],
 	["friend_to_all", "Friend to All", "album", "friends", 0],
 	["dedicated", "Dedicated", "missions", 7, 0],
+	["garden_champion", "Garden Champion", "pass", 0, 0],
 ]
 
 
@@ -63,6 +64,7 @@ static func owns(id: String) -> bool:
 		"ach": return load("res://ui/achievements.gd").is_unlocked(String(entry[3]))
 		"album": return load("res://ui/album.gd").rewarded(String(entry[3]))
 		"missions": return load("res://ui/missions.gd").best_streak() >= int(entry[3])
+		"pass": return load("res://ui/garden_pass.gd").seasons_done() >= 1
 	return false
 
 
@@ -79,6 +81,7 @@ static func hint(id: String) -> String:
 		"ach": return "Achievement: %s" % _achievement_name(String(entry[3]))
 		"album": return "Finish the %s album page" % String(entry[3])
 		"missions": return "Finish every mission %d days in a row" % int(entry[3])
+		"pass": return "Reach the last tier of a Garden Pass"
 	return ""
 
 
