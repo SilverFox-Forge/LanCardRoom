@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1797380343|6248093';
+const CACHE_VERSION = '1798127140|7848333';
 /** @type {string} */
 const CACHE_PREFIX = 'LAN Card Room-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
