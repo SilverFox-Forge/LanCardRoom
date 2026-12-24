@@ -2,8 +2,8 @@ extends Node
 
 signal changed(text: String, enabled: bool)
 
-const BASE := "https://github.com/samuelxhixho/LanCardRoom/releases/download/"
-const LATEST := "https://api.github.com/repos/samuelxhixho/LanCardRoom/releases/latest"
+const BASE := "https://github.com/SilverFox-Forge/LanCardRoom/releases/download/"
+const LATEST := "https://api.github.com/repos/SilverFox-Forge/LanCardRoom/releases/latest"
 const FOLDER := "user://updates"
 const WindowsUpdate = preload("res://updates/windows_update.gd")
 const MAX_BYTES := 200 * 1024 * 1024

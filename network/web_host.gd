@@ -6,7 +6,7 @@ extends Node
 ## Only "/" is served; nothing about cards or players is ever in the page.
 
 const HTTP_PORT := 37047
-const GAME_URL := "https://samuelxhixho.github.io/LanCardRoom/"
+const GAME_URL := "https://silverfox-forge.github.io/LanCardRoom/"
 const MAX_CLIENTS := 16
 const REQUEST_LIMIT := 8192
 const CLIENT_TIMEOUT_MS := 5000
